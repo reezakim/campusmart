@@ -20,3 +20,28 @@ Alasan: mengurangi error konfigurasi KSP/Hilt saat dikerjakan model gratis.
 ## 2026-12-11 KIT Estimasi pakai median
 Keputusan: median 5 data terakhir, akurat setelah 3 data, dibulatkan ke atas.
 Alasan: median tahan terhadap satu pagi yang ekstrem; pembulatan ke atas lebih aman.
+
+## 2026-12-11 A0-01 Versi Android
+Konteks: mesin build terbatas (RAM 3.8 GB) dan harus stabil dengan JDK 21.
+Keputusan: AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, Compose BOM 2024.12.01, Room 2.6.1, KSP 2.0.21-1.0.28, Retrofit 2.11.0, compileSdk/targetSdk 35, minSdk 26.
+Alasan: kombinasi ini kompatibel dengan JDK 21 dan Android SDK 35 yang tersedia; tidak menambah toolchain baru.
+
+## 2026-12-11 D0-02 Backend jalan dari volume mount
+Konteks: agent harus mengubah kode backend tanpa rebuild image terus-menerus.
+Keputusan: service `app` me-mount `./backend:/var/www/html` dan berjalan sebagai user `1000:1000`; entrypoint hanya menjalankan `config:cache`/`route:cache` bila `APP_ENV` bukan `local`/`testing`.
+Alasan: perubahan langsung terlihat, image produksi tetap meng-cache konfigurasi; cache tidak mengotori repo saat development.
+
+## 2026-12-11 A0-03 Plus Jakarta Sans variable font
+Konteks: Google Fonts hanya menyediakan Plus Jakarta Sans sebagai variable font, sementara Compose butuh file per berat.
+Keputusan: satu file variable TTF + alias XML `plus_jakarta_sans_{regular,medium,semibold,bold,extrabold}.ttf` memakai `fontVariationSettings`.
+Alasan: tetap offline, nama resource sesuai DESIGN, dan tidak menambah dependency downloadable fonts.
+
+## 2026-12-11 A2-01 Room versi 1 destruktif
+Konteks: v1 belum punya riwayat migrasi dan cache bisa dibangun ulang dari `GET /api/bootstrap`.
+Keputusan: `fallbackToDestructiveMigration()` pada Room; data sumber kebenaran tetap backend.
+Alasan: menghindari migrasi manual yang belum dibutuhkan; antrean trial PENDING tetap dikirim sebelum bootstrap menimpa cache.
+
+## 2026-12-11 A8-01 Keystore rilis di luar repo
+Konteks: APK release harus bertanda tangan tetapi rahasia tidak boleh masuk git.
+Keputusan: keystore di `/home/pikat/.campusmart/campusmart-release.jks`, path/password dibaca dari `android/keystore.properties` yang gitignored; build tetap jalan tanpa file itu (unsigned).
+Alasan: memenuhi aturan "jangan commit rahasia" tanpa memblokir build di mesin lain.
