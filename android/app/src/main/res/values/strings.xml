@@ -1,0 +1,117 @@
+<resources>
+    <string name="app_name">CampuSmart</string>
+
+    <string name="tab_today">Hari ini</string>
+    <string name="tab_schedule">Jadwal</string>
+    <string name="tab_routine">Rutinitas</string>
+    <string name="tab_me">Saya</string>
+
+    <string name="login_title">Bangun tanpa panik.</string>
+    <string name="login_subtitle">CampuSmart menghitung jam bangun dan berangkatmu dari jadwal, rutinitas, dan perjalanan.</string>
+    <string name="login_google">Masuk dengan Google</string>
+    <string name="login_note">Dengan masuk, kamu setuju data dipakai untuk menghitung rencana pagi. Baca kebijakan privasi di halaman web CampuSmart.</string>
+
+    <string name="onboarding_back">Kembali</string>
+    <string name="onboarding_next">Lanjut</string>
+    <string name="onboarding_skip">Lewati</string>
+    <string name="onboarding_save">Simpan</string>
+    <string name="onboarding_step_profile_title">Kenalan dulu</string>
+    <string name="onboarding_step_address_title">Kamu berangkat dari mana?</string>
+    <string name="onboarding_step_schedule_title">Jadwal kuliahmu</string>
+    <string name="onboarding_step_routine_title">Berapa lama persiapan pagimu?</string>
+    <string name="onboarding_step_commute_title">Bagaimana kamu ke kampus?</string>
+    <string name="onboarding_step_summary_title">Rencana pagimu</string>
+
+    <string name="field_nickname">Nama panggilan</string>
+    <string name="field_university">Universitas</string>
+    <string name="field_faculty">Fakultas (opsional)</string>
+    <string name="field_major">Program studi (opsional)</string>
+    <string name="field_semester">Semester</string>
+    <string name="field_timezone">Zona waktu</string>
+    <string name="field_home_label">Label rumah</string>
+    <string name="field_home_address">Alamat rumah</string>
+    <string name="field_campus_label">Label kampus</string>
+    <string name="field_campus_address">Alamat kampus</string>
+    <string name="field_campus_building">Gedung utama (opsional)</string>
+    <string name="field_course_name">Nama mata kuliah</string>
+    <string name="field_day">Hari</string>
+    <string name="field_start_time">Jam mulai</string>
+    <string name="field_end_time">Jam selesai</string>
+    <string name="field_sks">SKS</string>
+    <string name="field_room">Ruang (opsional)</string>
+    <string name="field_lecturer">Dosen (opsional)</string>
+
+    <string name="action_save_class">Simpan kelas</string>
+    <string name="action_add_class">Tambah kelas</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_retry">Coba lagi</string>
+    <string name="action_start_morning_trial">Mulai uji pagi</string>
+    <string name="action_depart">Saya berangkat</string>
+    <string name="action_finish">Selesai</string>
+    <string name="action_start_timer">Mulai</string>
+    <string name="action_cancel_timer">Batalkan</string>
+    <string name="action_save">Simpan</string>
+
+    <string name="home_greeting">Selamat pagi, %1$s</string>
+    <string name="home_context">Kelas pertama %1$s pukul %2$s. Berangkat %3$s.</string>
+    <string name="home_free_day">Hari ini bebas kelas</string>
+    <string name="home_free_hint">Rencana kelas berikutnya: %1$s, %2$s pukul %3$s.</string>
+    <string name="home_no_schedule">Belum ada jadwal kuliah. Tambah kelas pertamamu supaya alarm bisa dihitung.</string>
+    <string name="home_skip_tomorrow">Lewati alarm besok</string>
+    <string name="home_alarm_permission">Alarm bisa telat karena izin belum diberikan.</string>
+    <string name="home_alarm_permission_action">Izinkan</string>
+    <string name="home_offline">Tidak ada koneksi. Rencana dihitung dari data terakhir.</string>
+
+    <string name="schedule_empty">Belum ada kelas hari %1$s. Tambah kelas pertamamu.</string>
+    <string name="schedule_title">Jadwal</string>
+    <string name="class_conflict">Bentrok dengan %1$s (%2$s–%3$s).</string>
+
+    <string name="routine_title">Rutinitas</string>
+    <string name="routine_activities">Aktivitas pagi</string>
+    <string name="routine_commute">Perjalanan</string>
+    <string name="routine_buffer">Buffer</string>
+    <string name="routine_arrive_early">Datang lebih awal</string>
+    <string name="routine_traffic_buffer">Cadangan macet</string>
+    <string name="routine_wake_grace">Jeda bangun</string>
+    <string name="routine_add_activity">Tambah aktivitas</string>
+    <string name="routine_mode_manual">Manual</string>
+    <string name="routine_mode_trial">Uji</string>
+    <string name="routine_primary">Moda utama</string>
+    <string name="routine_history_title">Riwayat uji</string>
+    <string name="routine_no_trials">Belum ada data uji.</string>
+
+    <string name="trial_morning_title">Uji pagi</string>
+    <string name="trial_commute_title">Uji perjalanan</string>
+    <string name="trial_start">Mulai uji %1$s</string>
+    <string name="trial_running">Uji %1$s berjalan</string>
+    <string name="trial_finish">Selesai %1$s</string>
+    <string name="trial_skip">Lewati</string>
+    <string name="trial_cancel">Batalkan</string>
+    <string name="trial_confirm_suspicious">Hasil ini jauh lebih lama dari perkiraan. Simpan tetap?</string>
+    <string name="trial_saved">Uji tersimpan. Estimasi diperbarui.</string>
+    <string name="trial_estimate_compare">Perkiraanmu %1$d menit</string>
+
+    <string name="settings_title">Saya</string>
+    <string name="settings_profile">Profil</string>
+    <string name="settings_address">Alamat</string>
+    <string name="settings_buffer">Buffer pagi</string>
+    <string name="settings_alarm">Alarm</string>
+    <string name="settings_alarm_wake">Alarm bangun</string>
+    <string name="settings_alarm_depart">Alarm berangkat</string>
+    <string name="settings_alarm_reminder">Pengingat 10 menit sebelum berangkat</string>
+    <string name="settings_alarm_help">Alarm tidak bunyi?</string>
+    <string name="settings_logout">Keluar</string>
+    <string name="settings_delete">Hapus akun</string>
+    <string name="settings_delete_title">Hapus akun?</string>
+    <string name="settings_delete_body">Ketik HAPUS untuk menghapus akun dan seluruh datamu. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="settings_delete_confirm">Ketik HAPUS</string>
+    <string name="settings_saved">Perubahan tersimpan.</string>
+
+    <string name="alarm_help_title">Alarm tidak bunyi?</string>
+    <string name="alarm_help_body">Beberapa merek HP mematikan aktivitas latar belakang secara agresif. Ikuti panduan merek HP-mu supaya alarm tetap bunyi.</string>
+
+    <string name="error_network">Tidak ada koneksi. Perubahan belum tersimpan.</string>
+    <string name="error_generic">Terjadi masalah. Coba lagi.</string>
+</resources>
