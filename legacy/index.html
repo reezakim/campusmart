@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#4f46e5">
+<title>CampuSmart - Pengingat & Penghitung Waktu Keberangkatan Mahasiswa</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+ <div class="top">
+  <button class="back" id="backBtn" onclick="goBack()">‹</button>
+  <div class="logo" id="logo"><i>⏱</i><div>CampuSmart<small>Pengingat Keberangkatan</small></div></div>
+  <div class="title" id="scrTitle" style="display:none"></div>
+  <div class="sp"></div>
+  <div class="avatar" id="avatar">M</div>
+ </div>
+
+ <!-- KALKULATOR -->
+ <section class="screen on" id="s-kalkulator">
+  <div class="chips"><span class="chip">Hemat stres, anti telat ke kampus</span><span class="chip b">Algoritma Presisi</span></div>
+  <div class="hero">
+   <div class="lab"><span>REKOMENDASI BANGUN PALING LAMBAT</span><em id="hTotal">-</em></div>
+   <div class="big"><span id="hWake">--:--</span> <small>WIB</small></div>
+   <div class="tot" id="hNote"></div>
+   <div class="tl">
+    <div>Bangun / Siap<b id="tWake">--:--</b><i id="tPrep">-</i></div>
+    <div>OTW Berangkat<b id="tDep">--:--</b><i id="tTravel">-</i></div>
+    <div>Masuk Kelas<b id="tClass">--:--</b><i id="tBuf">-</i></div>
+   </div>
+   <div class="arr"><span>Tiba di gedung kuliah</span><b id="hArrive">--:--</b></div>
+  </div>
+
+  <div class="card">
+   <div class="step"><div class="n">1</div><h3>Jam Masuk Kuliah</h3></div>
+   <p class="sub" style="margin-left:36px">Tentukan jam kelas dimulai</p>
+   <div class="pills" id="classPills"></div>
+   <div class="field" style="margin:0"><label>Pilih jam kustom</label><input type="time" id="classTime"></div>
+   <div class="field" id="pickSchedWrap" style="margin:11px 0 0;display:none"><label>Atau pakai dari jadwal kuliah</label><select id="pickSched"></select></div>
+  </div>
+
+  <div class="card">
+   <div class="step"><div class="n">2</div><h3>Waktu Persiapan</h3><span id="prepVal">-</span></div>
+   <p class="sub" style="margin-left:36px">Atur sendiri durasi tiap kegiatan (menit)</p>
+   <div class="alloc"><div class="ic">🚿</div><div>Mandi</div><button class="mini" onclick="adj('mandi',-5)">−</button><input class="num" type="number" min="0" id="pM" onchange="setPrep('mandi',this.value)"><button class="mini pl" onclick="adj('mandi',5)">+</button></div>
+   <div class="alloc"><div class="ic">☕</div><div>Sarapan</div><button class="mini" onclick="adj('sarapan',-5)">−</button><input class="num" type="number" min="0" id="pS" onchange="setPrep('sarapan',this.value)"><button class="mini pl" onclick="adj('sarapan',5)">+</button></div>
+   <div class="alloc"><div class="ic">👕</div><div>Bersiap<small>Ganti memakai baju, cek tas</small></div><button class="mini" onclick="adj('packing',-5)">−</button><input class="num" type="number" min="0" id="pP" onchange="setPrep('packing',this.value)"><button class="mini pl" onclick="adj('packing',5)">+</button></div>
+  </div>
+
+  <div class="card">
+   <div class="step"><div class="n">3</div><h3>Lama Perjalanan</h3><span>menit</span></div>
+   <p class="sub" style="margin-left:36px">Estimasi transit rute ke kampus · <span id="trLabel"></span></p>
+   <div class="stepper"><button onclick="adjTravel(-5)">−</button><b id="travVal">-</b><button onclick="adjTravel(5)">+</button></div>
+   <div class="tog" style="margin-top:12px;border:0"><div><b>Buffer Macet Pagi (+10m)</b><small>Antisipasi lampu merah &amp; parkiran penuh</small></div><label class="sw"><input type="checkbox" id="swMacet" onchange="setFlag('macet',this.checked)"><span></span></label></div>
+   <p class="hint" style="text-align:left;margin:4px 0 0">Ingin estimasi otomatis? Hitung di tab <a href="#" onclick="nav('rute');return false" style="color:var(--p);font-weight:700">Rute</a>.</p>
+  </div>
+
+  <div class="card">
+   <div class="row" style="margin-bottom:8px"><h3 style="margin:0">Perhitungan Algoritma Mundur</h3></div>
+   <div class="calc" id="calcTable"></div>
+  </div>
+
+  <button class="btn" onclick="startCountdown()">⏰ Pasang Alarm &amp; Mulai Hitung Mundur</button>
+  <p class="hint" id="alarmHint"></p>
+  <div class="links"><button class="btn sec sm" onclick="show('kustom')">⚙ Kustomisasi Rutinitas</button></div>
+ </section>
+
+ <!-- HITUNG MUNDUR -->
+ <section class="screen" id="s-mundur">
+  <div class="phase">
+   <div class="ic" id="phIc">☀️</div>
+   <div style="flex:1"><small>FASE AKTIF BERJALAN</small><b id="phTitle">-</b><span id="phSub">-</span><div class="bar"><i id="phBar" style="width:0"></i></div></div>
+  </div>
+  <div class="card" style="padding:18px 14px">
+   <div class="ring">
+    <svg width="250" height="250" viewBox="0 0 250 250"><circle cx="125" cy="125" r="108" fill="none" stroke="#eceefa" stroke-width="12"/><circle id="ringP" cx="125" cy="125" r="108" fill="none" stroke="#4f46e5" stroke-width="12" stroke-linecap="round" stroke-dasharray="678.6" stroke-dashoffset="678.6"/></svg>
+    <div class="in"><div class="rtag" id="rgTag">● PRAKIRAAN AMAN</div><div class="tm" id="rgTime">00:00:00</div><div class="ot" id="rgOtw">OTW -</div></div>
+   </div>
+   <div class="two"><button class="btn sec sm" style="width:100%" onclick="addBuf(5)">+5 Menit Buffer</button><button class="btn red sm" style="width:100%" onclick="testAlarm()">🔔 Bunyikan Alarm</button></div>
+  </div>
+  <div class="card nx"><div class="ic" id="nxIc">🏍</div><div><small id="nxLab">LANGKAH BERIKUTNYA</small><b id="nxTitle">-</b><span id="nxSub">-</span></div><div class="badge" id="nxBadge">Lancar</div></div>
+  <div class="card nx"><div class="ic">🎯</div><div style="flex:1"><small>TARGET MASUK KULIAH</small><b id="tgTime">-</b><span id="tgSub">-</span></div></div>
+  <div class="card">
+   <div class="row"><h3 style="margin:0">Rutinitas Pagi Ini</h3><span class="tag ok" id="ckCount">0 / 5 Selesai</span></div>
+   <p class="sub" style="margin:2px 0 0">Centang tugas yang sudah selesai</p>
+   <div id="ckList"></div>
+  </div>
+  <button class="btn" onclick="goOTW()">🚀 Sudah Siap &amp; OTW Sekarang</button>
+  <p class="hint">Menekan tombol akan membuka tab Rute untuk menghitung perjalanan ke kampus.</p>
+ </section>
+
+ <!-- JADWAL -->
+ <section class="screen" id="s-jadwal">
+  <div class="card">
+   <div class="perf">
+    <div class="donut" id="donut"><span id="perfPct">-</span></div>
+    <div style="flex:1"><b style="font-size:14px">Performa Penggunaan</b><div class="sub" style="margin:3px 0 0" id="perfTxt">Belum ada catatan kehadiran.</div><div class="bars" id="perfBars"></div></div>
+   </div>
+  </div>
+  <div class="row" style="margin-bottom:8px"><h3 style="margin:0">Jadwal Kelas</h3><button class="btn sm" onclick="openAdd()">+ Tambah Kelas</button></div>
+  <div class="days" id="dayStrip"></div>
+  <div id="classList"></div>
+  <div class="card" style="margin-top:6px">
+   <h3>Sinkronisasi &amp; Otomasi Pengingat</h3>
+   <div class="tog"><div><b>Alarm &amp; Notifikasi</b><small>Bunyikan alarm &amp; kirim notifikasi saat waktu bersiap dan berangkat (aplikasi harus terbuka)</small></div><label class="sw"><input type="checkbox" id="swAlarm" onchange="setAlarm(this.checked)"><span></span></label></div>
+   <div class="tog"><div><b>Peringatan Macet Pagi</b><small>Majukan alarm +10 menit untuk jam padat pagi</small></div><label class="sw"><input type="checkbox" id="swMacet2" onchange="setFlag('macet',this.checked)"><span></span></label></div>
+  </div>
+  <div class="note ok">💡 <b>Tips CampuSmart:</b> Hitung 10 menit lebih awal untuk memberi waktu mencatat dan menenangkan diri sebelum kuliah dimulai.</div>
+ </section>
+
+ <!-- RUTE -->
+ <section class="screen" id="s-rute">
+  <div class="card">
+   <h3>Rute &amp; Waktu Perjalanan</h3><p class="sub">Cari rute dari tempat tinggal ke kampus (OpenStreetMap + OSRM).</p>
+   <div class="field"><label>Lokasi asal</label><input id="origin" placeholder="Contoh: Cileunyi, Kabupaten Bandung"></div>
+   <div class="field"><label>Lokasi tujuan</label><input id="destination" placeholder="Contoh: UIN Sunan Gunung Djati Bandung"></div>
+   <button class="btn sec sm" style="width:100%;margin-bottom:10px" id="myLoc" type="button">📍 Pakai lokasi saya sebagai asal</button>
+   <div class="two" style="margin:0"><button class="btn sm" style="width:100%;padding:13px" id="findRoute">Cari rute &amp; hitung</button><button class="btn sec sm" style="width:100%;padding:13px" id="clearRoute">Hapus rute</button></div>
+   <div id="routeStatus" class="note" style="display:none"></div>
+   <div class="res"><div>Jarak<b id="rDist">- km</b></div><div>Estimasi<b id="rDur">- mnt</b></div><div>Berangkat paling lambat<b id="rDep">-</b></div></div>
+   <p class="hint" style="text-align:left">Estimasi memakai profil mobil. Waktu nyata bisa berubah karena lalu lintas, cuaca, dan kondisi jalan. Hasilnya otomatis dipakai di Kalkulator.</p>
+  </div>
+  <div class="card"><h3>Peta rute</h3><p class="sub" style="margin-bottom:8px">Ketuk peta untuk menandai titik asal, lalu tujuan. Pin bisa digeser agar tepat.</p><div id="map"></div><p class="hint" style="text-align:left">Peta © OpenStreetMap contributors / Esri · Rute dihitung oleh OSRM (layanan publik gratis, tanpa jaminan ketersediaan).</p></div>
+ </section>
+
+ <!-- PROFIL -->
+ <section class="screen" id="s-profil">
+  <div class="card">
+   <h3>Data Mahasiswa</h3><p class="sub">Disimpan hanya di browser ini.</p>
+   <div class="field"><label>Nama</label><input id="userName" placeholder="Masukkan nama kamu"></div>
+   <div class="field"><label>Universitas</label><input id="campusName" placeholder="Nama universitas"></div>
+   <div class="field"><label>Program studi</label><input id="major" placeholder="Program studi"></div>
+   <button class="btn" onclick="saveProfile()">Simpan profil</button>
+  </div>
+  <div class="card">
+   <h3>Ringkasan</h3>
+   <div class="calc"><div class="r"><span>Kelas tersimpan</span><b id="pCount">0</b></div><div class="r"><span>Rutinitas pagi</span><b id="pPrep">-</b></div><div class="r"><span>Waktu bangun terlambat</span><b id="pWake">-</b></div></div>
+   <div class="links"><button class="btn sec sm" onclick="show('kustom')">⚙ Kustomisasi Rutinitas</button></div>
+  </div>
+  <button class="btn red" onclick="resetAll()">Hapus semua data</button>
+ </section>
+
+ <!-- KUSTOMISASI -->
+ <section class="screen" id="s-kustom">
+  <div class="card">
+   <div class="chips" style="margin:0 0 8px"><span class="chip b">PARAMETER HARIAN</span></div>
+   <h3 style="font-size:18px">Rutinitas &amp; Estimasi Kampus</h3><p class="sub" style="margin:0">Hitung mundur otomatis disesuaikan dengan kebiasaan dan kondisi jalanan.</p>
+  </div>
+  <div class="card">
+   <div class="row"><h3 style="margin:0">1. Alokasi Waktu Pagi</h3><span class="tag ok" id="kTotal">Total 45m</span></div>
+   <p class="sub" style="margin:2px 0 6px">Durasi rata-rata sebelum melangkah keluar pintu</p>
+   <div class="alloc"><div class="ic">🚿</div><div>Mandi<small>Mandi, sikat gigi, skincare</small></div><button class="mini" onclick="adj('mandi',-5)">−</button><b id="kM">-</b><button class="mini pl" onclick="adj('mandi',5)">+</button></div>
+   <div class="alloc"><div class="ic">☕</div><div>Sarapan<small>Makan, teh, atau kopi</small></div><button class="mini" onclick="adj('sarapan',-5)">−</button><b id="kS">-</b><button class="mini pl" onclick="adj('sarapan',5)">+</button></div>
+   <div class="alloc"><div class="ic">🎒</div><div>Bersiap<small>Ganti memakai baju, cek tas &amp; perlengkapan</small></div><button class="mini" onclick="adj('packing',-5)">−</button><b id="kP">-</b><button class="mini pl" onclick="adj('packing',5)">+</button></div>
+  </div>
+  <div class="card">
+   <h3 style="margin:0">2. Moda Transportasi Utama</h3><p class="sub" style="margin:2px 0 0">Pilih moda yang paling sering dipakai ke kampus</p>
+   <div class="al" id="trGrid"></div>
+   <div class="field" style="margin:0"><label>Durasi moda terpilih (menit)</label><input type="number" min="0" id="trMin" onchange="setTrMin(this.value)"></div>
+  </div>
+  <div class="card">
+   <h3 style="margin:0">3. Optimisasi Penyangga (Buffer)</h3><p class="sub" style="margin:2px 0 4px">Proteksi keterlambatan akibat variabel tak terduga</p>
+   <div class="tog"><div><b>Buffer Macet Pagi <span class="tag ok">+10m</span></b><small>Antisipasi lampu merah &amp; parkiran penuh</small></div><label class="sw"><input type="checkbox" id="kMacet" onchange="setFlag('macet',this.checked)"><span></span></label></div>
+   <div class="tog"><div><b>Buffer Jam Sibuk <span class="tag ok">+10m</span></b><small>Kompensasi kemacetan tipikal jam 07:00 – 08:30 WIB</small></div><label class="sw"><input type="checkbox" id="kSibuk" onchange="setFlag('sibuk',this.checked)"><span></span></label></div>
+   <div class="tog"><div><b>Toleransi Dosen Masuk <span class="tag ok">+10m</span></b><small>Tiba lebih awal untuk cari kursi nyaman &amp; absensi</small></div><label class="sw"><input type="checkbox" id="kTol" onchange="setFlag('toleransi',this.checked)"><span></span></label></div>
+  </div>
+  <div class="sim"><div class="chip b" style="display:inline-block;margin-bottom:8px">SIMULASI JADWAL PAGI</div>
+   <div class="row"><span style="font-size:13px">Target Kuliah Pagi</span><b style="font-size:17px" id="sTarget">-</b></div>
+   <div class="row" style="margin-top:6px"><span style="font-size:13px">Wajib Bangun Pukul:</span><b id="sWake">-</b></div>
+   <small id="sFormula"></small></div>
+  <button class="btn" onclick="saveRoutine()">💾 Simpan Rutinitas Default</button>
+  <p class="hint">Dapat diubah kapan saja sebelum tidur.</p>
+ </section>
+
+ <nav>
+  <button data-t="kalkulator" class="on" onclick="nav('kalkulator')"><span>🧮</span>Kalkulator</button>
+  <button data-t="jadwal" onclick="nav('jadwal')"><span>🗓</span>Jadwal</button>
+  <button data-t="rute" onclick="nav('rute')"><span>🧭</span>Rute</button>
+  <button data-t="profil" onclick="nav('profil')"><span>👤</span>Profil</button>
+ </nav>
+</div>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closeAdd()">
+ <div class="sheet">
+  <h3 style="font-size:17px;margin-bottom:12px">Tambah Kelas</h3>
+  <div class="field"><label>Nama mata kuliah</label><input id="fSubject" placeholder="Contoh: Struktur Data &amp; Algoritma"></div>
+  <div class="g2">
+   <div class="field"><label>Hari</label><select id="fDay"><option value="0">Senin</option><option value="1">Selasa</option><option value="2">Rabu</option><option value="3">Kamis</option><option value="4">Jumat</option><option value="5">Sabtu</option></select></div>
+   <div class="field"><label>Jam mulai</label><input type="time" id="fTime" value="08:00"></div>
+   <div class="field"><label>SKS</label><select id="fSks"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></div>
+   <div class="field"><label>Gedung / Ruangan</label><input id="fRoom" placeholder="Contoh: Gedung C · Lantai 2"></div>
+  </div>
+  <div class="two"><button class="btn sec" onclick="closeAdd()">Batal</button><button class="btn" onclick="addClass()">Simpan</button></div>
+ </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="script.js"></script>
+</body>
+</html>

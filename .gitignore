@@ -1,0 +1,26 @@
+# secrets
+.env
+backend/.env
+*.jks
+*.keystore
+keystore.properties
+local.properties
+google-services.json
+
+# backend
+/backend/vendor/
+/backend/node_modules/
+/backend/storage/*.key
+/backend/.phpunit.result.cache
+
+# android
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/.idea/
+/android/local.properties
+
+# misc
+.idea/
+.DS_Store
+*.log
