@@ -24,3 +24,4 @@ google-services.json
 .idea/
 .DS_Store
 *.log
+backups/

@@ -1,0 +1,52 @@
+<?php
+
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BootstrapController;
+use App\Http\Controllers\Api\ClassSessionController;
+use App\Http\Controllers\Api\CommuteOptionController;
+use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\PlaceController;
+use App\Http\Controllers\Api\RoutineActivityController;
+use App\Http\Controllers\Api\SkipDateController;
+use App\Http\Controllers\Api\TrialController;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/auth/google', [AuthController::class, 'google'])->middleware('throttle:10,1');
+
+Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    Route::get('/me', [MeController::class, 'show']);
+    Route::patch('/me', [MeController::class, 'update']);
+    Route::patch('/me/onboarding', [MeController::class, 'onboarding']);
+    Route::patch('/me/settings', [MeController::class, 'updateSettings']);
+    Route::delete('/me', [MeController::class, 'destroy']);
+
+    Route::get('/places', [PlaceController::class, 'index']);
+    Route::put('/places/{kind}', [PlaceController::class, 'update']);
+
+    Route::get('/class-sessions', [ClassSessionController::class, 'index']);
+    Route::post('/class-sessions', [ClassSessionController::class, 'store']);
+    Route::patch('/class-sessions/{id}', [ClassSessionController::class, 'update']);
+    Route::delete('/class-sessions/{id}', [ClassSessionController::class, 'destroy']);
+
+    Route::get('/routine-activities', [RoutineActivityController::class, 'index']);
+    Route::post('/routine-activities', [RoutineActivityController::class, 'store']);
+    Route::patch('/routine-activities/{key}', [RoutineActivityController::class, 'update']);
+    Route::delete('/routine-activities/{key}', [RoutineActivityController::class, 'destroy']);
+
+    Route::get('/commute-options', [CommuteOptionController::class, 'index']);
+    Route::put('/commute-options/{transport}', [CommuteOptionController::class, 'update']);
+    Route::delete('/commute-options/{transport}', [CommuteOptionController::class, 'destroy']);
+
+    Route::get('/trials', [TrialController::class, 'index']);
+    Route::post('/trials/batch', [TrialController::class, 'batch']);
+    Route::patch('/trials/{client_uuid}', [TrialController::class, 'update']);
+    Route::delete('/trials/{client_uuid}', [TrialController::class, 'destroy']);
+
+    Route::get('/skip-dates', [SkipDateController::class, 'index']);
+    Route::put('/skip-dates/{date}', [SkipDateController::class, 'update']);
+    Route::delete('/skip-dates/{date}', [SkipDateController::class, 'destroy']);
+
+    Route::get('/bootstrap', [BootstrapController::class, 'show']);
+});
