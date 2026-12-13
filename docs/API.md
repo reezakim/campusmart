@@ -188,6 +188,41 @@ Idempotent menandai/membatalkan kebiasaan selesai pada tanggal `YYYY-MM-DD` → 
 ### `GET /api/wakeup-feedbacks?limit=14` & `PUT /api/wakeup-feedbacks/{date}`
 Body PUT: `planned_wake_at` (ISO-8601), `actual_wake_at` (ISO-8601), `note` (opsional, ≤160). Server menghitung `delay_minutes` bertanda (`actual - planned`, batas ±720 menit). → 200 WakeupFeedbackResource.
 
+---
+
+## Route Planning & Personal Trip History (V2 Route, auth:sanctum)
+
+### `PATCH /api/me/settings` (tambahan field)
+- `route_history_opt_in` (boolean, default `false`): izin eksplisit pengguna untuk menyimpan ringkasan durasi perjalanan guna melatih ETA pribadi.
+
+### `POST /api/routes/plan` (`throttle:30,1`)
+Gateway privat backend menuju instance **Valhalla** self-hosted (client Android tidak mengakses engine routing secara langsung).
+Body:
+```json
+{
+  "origin": { "lat": -6.9312, "lng": 107.7175 },
+  "destination": { "lat": -6.8914, "lng": 107.6106 },
+  "transport_mode": "motorcycle",
+  "depart_at": "2026-12-14T06:30:00+07:00",
+  "alternatives": 2
+}
+```
+- `transport_mode`: `motorcycle` (Valhalla `motor_scooter`), `car` (`auto`), `bicycle` (`bicycle`), `walking` (`pedestrian`). Tidak ada fallback diam-diam `motorcycle → car`.
+- Respons 200 berisi `routes[]` (`route_id`, `is_primary`, `route_fingerprint`, `transport_mode`, `costing_profile`, `distance_meters`, `duration_seconds`, `baseline_duration_seconds`, `average_speed_kmh`, `arrival_at`, `polyline6`, `maneuvers[]`, `has_toll`, `has_highway`, `has_ferry`, `estimate_source` = `routing_baseline` | `historical_personal`, `sample_count`, `historical_median_seconds`, `historical_p80_seconds`, `warnings[]`), `region_label`, `computed_at`, `expires_at`, dan `live_traffic_available: false`.
+- Bila engine routing belum aktif/timeout/error: mengembalikan `503` aman dalam Bahasa Indonesia tanpa log koordinat.
+
+### `GET /api/route-trips/history?limit=30`
+Mengembalikan daftar ringkasan perjalanan milik user (tanpa jejak GPS mentah).
+
+### `POST /api/route-trips`
+Memulai sesi perjalanan (`transport_mode`, `route_fingerprint`, `origin_place_id`, `destination_place_id`, `origin_label`, `destination_label`, `planned_distance_meters`, `planned_duration_seconds`, `estimate_source`, `consent_for_eta`). → 201 `RouteTripResource`.
+
+### `POST /api/route-trips/{id}/complete`
+Menyelesaikan (`completed`) atau membatalkan (`cancelled`) perjalanan dengan `actual_duration_seconds` dan `consent_for_eta`. Akses milik user lain → 404.
+
+### `DELETE /api/route-trips/{id}` & `DELETE /api/route-trips`
+Menghapus satu riwayat atau seluruh riwayat perjalanan milik user (→ 204). Menghapus riwayat otomatis mengembalikan ETA ke `routing_baseline` bila sampel valid < 5.
+
 ## Halaman web publik (Blade, bukan API)
 - `GET /privacy` — kebijakan privasi (data apa yang disimpan, untuk apa, cara hapus).
 - `GET /delete-account` — instruksi hapus akun (lewat app: Saya → Hapus akun; atau email admin).

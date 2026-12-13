@@ -148,7 +148,31 @@ Naikkan `versionCode` setiap rilis.
 
 Rekomendasi: fase uji coba di kelas → sideload + akun limited distribution. Kalau mau publik → Play Store.
 
-## 7. Checklist uji akhir (A8-02)
+## 7. Provisioning Routing Engine Privat (Valhalla — V2 Route)
+
+Layanan rute CampuSmart (`POST /api/routes/plan`) memakai **Valhalla** self-hosted yang hanya dapat diakses secara privat oleh container Laravel (tidak boleh diekspos ke publik dan tidak memakai endpoint demo publik).
+
+### Spesifikasi minimal node routing
+- **Disk kosong:** minimal **20 GB** (untuk ekstrak `java-latest.osm.pbf`, tile Valhalla, dan ruang build/rebuild).
+- **RAM:** minimal **4–8 GB** (disarankan 8 GB agar proses build tile berjalan lancar).
+- **CPU:** ≥2 vCPU.
+
+> **Catatan kendala host saat ini:** VM development saat ini hanya memiliki `408 MB` ruang disk kosong (`31G / 33G`, 99% penuh) dan `3,8 GiB` RAM. Jangan jalankan `compose.valhalla.yaml` di VM ini sebelum kapasitas disk dinaikkan atau dipindahkan ke node routing privat terpisah. Tanpa Valhalla aktif, endpoint `/api/routes/plan` akan mengembalikan `503` secara aman dan alarm tetap memakai estimasi manual/uji seperti biasa.
+
+### Cara menyalakan Valhalla (pada server yang memenuhi syarat)
+1. Pastikan `backend/.env` menyetel `VALHALLA_BASE_URL=http://valhalla:8002` (jika satu stack Docker) atau URL jaringan privat internal node routing (`VALHALLA_REGION_LABEL="Jawa Barat / Pulau Jawa"`).
+2. Jalankan stack gabungan:
+   ```bash
+   docker compose -f compose.yaml -f compose.valhalla.yaml up -d
+   ```
+   Compose memakai image terpin `ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`, menyimpan tile di volume persisten `valhalla-data`, dan mengunduh ekstrak regional `https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf` pada boot pertama.
+3. Pantau kesiapan & uji rute Bandung (`motor_scooter`):
+   ```bash
+   ./scripts/valhalla-health.sh
+   ```
+4. **Jadwal pembaruan data OSM:** jalankan rebuild tile regional berkala (bulanan atau per semester) pada jam sepi menggunakan volume staging agar downtime minimal. Jangan commit file `*.osm.pbf` atau `valhalla_tiles/` ke Git (sudah di-ignore di `.gitignore`).
+
+## 8. Checklist uji akhir (A8-02)
 
 - [ ] Login Google di APK release (bukan debug).
 - [ ] Onboarding sampai selesai, tutup app di tengah, lanjut lagi.

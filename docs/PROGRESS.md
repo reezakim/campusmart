@@ -162,7 +162,29 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 - [x] V2-QA-01 Integration QA & dokumentasi
   - Backend: 82 passed (502 assertions) + Pint 118 files PASS + MariaDB utuh (4.303 PT, 3.568 terakreditasi, 0 kampus fiktif); Android: 47 unit tests passed (0 failures) + `assembleDebug` + `lintDebug` lulus; dokumentasi diperbarui.
 
+### V2 Route — Rute, Navigasi Visual & ETA Pribadi
+- [x] V2-ROUTE-01 Peningkatan kualitas GPS Android
+  - Tambah `ACCESS_FINE_LOCATION` berdampingan dengan `ACCESS_COARSE_LOCATION` (tanpa `ACCESS_BACKGROUND_LOCATION`), `LocationFix` bertipe + `LocationQualityEvaluator` (gerbang validitas/null-island/usia/akurasi/kecepatan tepercaya), `DeviceLocationHelper.fetchBestFix` & `observeNavigationFixes`; `LocationQualityEvaluatorTest` lulus.
+- [x] V2-ROUTE-02 Manifest Docker Valhalla self-hosted & guardrail resource
+  - Tambah `compose.valhalla.yaml` (image terpin `ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`, jaringan privat tanpa port publik, volume persisten `valhalla-data`, ekstrak `java-latest.osm.pbf`, healthcheck `/status`), `scripts/valhalla-health.sh`, dan aturan `.gitignore`. Kedua konfigurasi `docker compose config` valid. *(Catatan blocker host: VM ini hanya tersisa 408 MB disk kosong & 3,8 GiB RAM sehingga live container Valhalla belum dijalankan di VM ini; lihat bagian Blocker & `docs/DEPLOY.md §7`.)*
+- [x] V2-ROUTE-03 Gateway routing backend (`POST /api/routes/plan`)
+  - Tambah `config/services.php` (`valhalla`), `ValhallaClient`, `RoutePlanningService`, `RouteFingerprint`, `RouteController` (`auth:sanctum`, `throttle:30,1`), mapping `motorcycle → motor_scooter`, `car → auto`, `bicycle → bicycle`, `walking → pedestrian` tanpa fallback diam-diam motor→mobil, penanganan 503 aman & nol log koordinat; `RoutePlanningAndTripTest` lulus.
+- [x] V2-ROUTE-04 Menu Rute Android & preview rute di MapLibre
+  - Tambah tab **Rute** (`RouteScreen`, `RouteViewModel`, `RouteRepository`), pemilih asal/tujuan (saved places, GPS, map picker, swap), 4 moda + Material 3 `TimePicker` jam berangkat, render `polyline6` asli via MapLibre `GeoJsonSource`/`LineLayer` + `CircleLayer` marker, jarak/durasi/jam tiba/kecepatan rata-rata estimasi, badge tol/jalan utama/feri, label sumber estimasi jujur, dan atribusi OSM/OpenFreeMap permanen.
+- [x] V2-ROUTE-05 Navigasi visual turn-by-turn
+  - Tambah `NavigationForegroundService` (`foregroundServiceType="location"`, notifikasi persisten + aksi "Akhiri navigasi"), `Polyline6Decoder`, `NavigationEngine` (progres manuver via shape index, kecepatan GPS hanya tampil bila akurat, histeresis off-route ≥3 fix akurat, deteksi tiba, reroute terkonsolidasi); `Polyline6AndNavigationEngineTest` lulus.
+- [x] V2-ROUTE-06 Riwayat perjalanan opt-in & ETA pribadi
+  - Tambah migrasi reversible `route_trips` & `user_settings.route_history_opt_in`, `RouteTripController` (`/api/route-trips*`), `PersonalRouteEtaEstimator` (median + P80 dengan ambang minimal 5 sampel opt-in valid, kembali ke baseline saat dihapus), toggle opt-in di Settings, dialog persetujuan akhir navigasi, dan dialog Riwayat (hapus satu/semua).
+- [x] V2-ROUTE-07 Integrasi estimasi rute ke PlanCalculator & AlarmScheduler
+  - Room naik ke versi 3 lewat `MIGRATION_2_3` non-destruktif (`settings.routeHistoryOptIn` + tabel `route_estimates`); `RouteCommuteResolver` memasok `ROUTE_HISTORICAL` (P80) atau `ROUTE_BASELINE` segar ke `AlarmScheduler` dan `HomeViewModel` tanpa menggandakan `trafficBuffer` dan fallback identik ke manual/uji saat koordinat kosong/TTL habis; `RouteCommuteResolverTest` & `RoomMigrationTest` v2→v3 lulus.
+- [x] V2-ROUTE-08 Verifikasi end-to-end & pembaruan dokumentasi
+  - Backend: 89 passed (592 assertions) + Pint 130 files PASS + Compose config valid + MariaDB utuh; Android: 60 passed (13 suites, 0 failures) + `assembleDebug` + `lintDebug` lulus; dokumentasi diperbarui.
+
+## Blocker (infrastruktur host)
+
+- **Live Valhalla tile build di VM saat ini**: disk root `/` tersisa `408 MB` (`31G / 33G`, 99% penuh) dan RAM `3,8 GiB`. Menarik image Valhalla + mengunduh/membangun `java-latest.osm.pbf` pada VM ini akan menghabiskan disk dan mengganggu MariaDB/Docker. Konfigurasi `compose.valhalla.yaml`, `scripts/valhalla-health.sh`, dan gateway Laravel sudah tervalidasi; jalankan live Valhalla + uji rute Bandung pada node routing privat dengan ≥20 GB disk kosong dan 4–8 GB RAM (lihat `docs/DEPLOY.md §7`).
+
 ## Verifikasi terakhir
 
-- Backend: `php artisan test` → 82 passed (502 assertions, SQLite `:memory:`); `pint --test` → 118 files PASS; MariaDB `universities` = 4.303 (3.568 berakreditasi, 0 `university_campuses` fiktif).
-- Android: `testDebugUnitTest` → 47 passed (0 failures: Room migration, Photon mock, UniversityRepository, TimeFormat/Wakeup, ScheduleDeletion 204 regression, AlarmPlanner, Mappers, Estimator, InsightEngine, PlanCalculator); `assembleDebug` sukses (`app-debug.apk`); `lintDebug` sukses (0 error).
+- Backend: `docker compose exec -T app php artisan test` → **89 passed (592 assertions, SQLite `:memory:`)**; `./vendor/bin/pint --test` → **130 files PASS**; `docker compose -f compose.yaml -f compose.valhalla.yaml config` & `docker compose -f compose.valhalla.yaml config` → **VALID**; MariaDB `universities` = **4.303** (**3.568** berakreditasi, **0** `university_campuses` fiktif, tabel `route_trips` & kolom `user_settings.route_history_opt_in` aktif).
+- Android: `./gradlew testDebugUnitTest` → **60 passed (13 suites, 0 failures**: Room migration v1→v2 & v2→v3, LocationQualityEvaluator, Polyline6 & NavigationEngine, RouteCommuteResolver, Photon mock, UniversityRepository, TimeFormat/Wakeup, ScheduleDeletion 204 regression, AlarmPlanner, Mappers, Estimator, InsightEngine, PlanCalculator); `./gradlew assembleDebug` → **BUILD SUCCESSFUL** (`app-debug.apk`); `./gradlew lintDebug` → **BUILD SUCCESSFUL** (0 error).

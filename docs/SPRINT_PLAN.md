@@ -318,3 +318,22 @@ Urutan eksekusi:
 - `V2-TIME-01` — Perbaikan Skip Alarm Besok (timezone user), konfirmasi hapus kelas server-first + fix HTTP 204, format jam 24/12/sistem terpusat + Material 3 Time Picker
 - `V2-HABIT-01` — Morning Habit Tracker (terpisah dari kalkulasi alarm), histori/streak/statistik mingguan, dan Wake-up Feedback
 - `V2-QA-01` — Integration QA dan pembaruan dokumentasi V2
+
+---
+
+## V2 Route — Rute, Navigasi Visual & ETA Pribadi (Valhalla Self-Hosted + MapLibre)
+
+Rujukan spesifikasi dan backlog lengkap:
+- `docs/V2_ROUTE_NAVIGATION_SPEC.md`
+- `docs/V2_ROUTING_PROVIDER_DECISION.md`
+- `docs/V2_ROUTE_EXECUTION_BACKLOG.md`
+
+Urutan eksekusi:
+- `V2-ROUTE-01` — Peningkatan kualitas GPS Android (`ACCESS_FINE_LOCATION` + `LocationFix` + gerbang kualitas/usia/akurasi)
+- `V2-ROUTE-02` — Manifest Docker Valhalla self-hosted (`compose.valhalla.yaml`, ekstrak OSM regional, healthcheck script, guardrail resource)
+- `V2-ROUTE-03` — Gateway routing Laravel terautentikasi (`POST /api/routes/plan`, `ValhallaClient`, mapping 4 moda tanpa fallback motor→mobil, zero coordinate logging)
+- `V2-ROUTE-04` — Menu **Rute** Android & preview rute di MapLibre (`GeoJsonSource`/`LineLayer` polyline6, alternatif, kecepatan rata-rata estimasi, label jujur)
+- `V2-ROUTE-05` — Sesi navigasi visual turn-by-turn (`NavigationForegroundService`, progres manuver, histeresis off-route ≥3 fix akurat, reroute terkelola)
+- `V2-ROUTE-06` — Riwayat perjalanan opt-in (`route_trips`) & estimator ETA pribadi (median + P80, minimal 5 sampel, hapus satu/semua)
+- `V2-ROUTE-07` — Integrasi estimasi rute ke `PlanCalculator`/`AlarmScheduler` (`RouteCommuteResolver`, TTL expiry, fallback manual/uji tanpa double buffer)
+- `V2-ROUTE-08` — Verifikasi end-to-end (PHPUnit, Pint, Docker Compose, Android unit test + Room v3 migration + build + lint) & pembaruan dokumentasi

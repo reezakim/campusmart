@@ -121,9 +121,11 @@ Kalau `bangun` jatuh sebelum 03:00 → peringatan "Terlalu pagi, cek lagi durasi
 ## 8. Perbaikan dari prototipe lama (wajib tidak terulang)
 Lihat `docs/REVIEW_LEGACY.md`.
 
-## 9. Ide v2 (jangan dikerjakan di v1)
-- Geofence: uji perjalanan berhenti otomatis saat masuk radius kampus.
-- Estimasi awal perjalanan dari OSRM/Nominatim (jalan dari backend, di-cache).
-- Widget layar utama "Bangun 05:40 · Berangkat 06:25".
-- Mode "Aman" memakai persentil 80 (lebih konservatif dari median).
-- Statistik ketepatan: catat jam tiba nyata vs jadwal.
+## 9. Ide & Ekstensi v2
+- **Katalog Universitas & Peta Open-Source (sudah diimplementasikan di V2):** pencarian universitas resmi (4.303 PT), pemilihan titik rumah/kampus via MapLibre + OpenFreeMap + Photon, Morning Habit Tracker, Wake-up Feedback, dan Material 3 Time Picker (24h/12h/sistem).
+- **Rute, Navigasi Visual Turn-by-Turn & ETA Pribadi (sudah diimplementasikan di V2 Route):**
+  - Tab **Rute** menampilkan jalur jalan asli (Valhalla `polyline6`), alternatif rute, jarak, durasi, jam tiba, dan **kecepatan rata-rata estimasi** (`jarak / durasi`).
+  - Label sumber estimasi bersifat jujur: `Estimasi rute` (baseline jaringan jalan OSM, tanpa klaim lalu lintas real-time) atau `Riwayat rute (N)` setelah minimal 5 perjalanan opt-in selesai (median untuk tampilan rute, P80 untuk kalkulasi alarm).
+  - Navigasi visual aktif memakai foreground service dengan notifikasi persisten dan tombol "Akhiri navigasi"; kecepatan GPS hanya ditampilkan saat sinyal GPS akurat.
+  - Riwayat perjalanan (`route_trips`) hanya menyimpan ringkasan durasi/jarak tanpa jejak GPS mentah dan dapat dihapus per item atau seluruhnya kapan saja.
+- Kandidat lanjutan: geofence kampus, widget layar utama "Bangun 05:40 · Berangkat 06:25", statistik ketepatan tiba nyata vs jadwal.
