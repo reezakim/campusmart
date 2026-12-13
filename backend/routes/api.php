@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\PlaceController;
 use App\Http\Controllers\Api\RoutineActivityController;
 use App\Http\Controllers\Api\SkipDateController;
 use App\Http\Controllers\Api\TrialController;
+use App\Http\Controllers\Api\UniversityController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/google', [AuthController::class, 'google'])->middleware('throttle:10,1');
@@ -47,6 +48,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::get('/skip-dates', [SkipDateController::class, 'index']);
     Route::put('/skip-dates/{date}', [SkipDateController::class, 'update']);
     Route::delete('/skip-dates/{date}', [SkipDateController::class, 'destroy']);
+
+    Route::get('/universities', [UniversityController::class, 'index']);
+    Route::get('/universities/{university}', [UniversityController::class, 'show'])->whereNumber('university');
+    Route::get('/universities/{university}/campuses', [UniversityController::class, 'campuses'])->whereNumber('university');
 
     Route::get('/bootstrap', [BootstrapController::class, 'show']);
 });

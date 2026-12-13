@@ -10,6 +10,16 @@ class University extends Model
 {
     use HasFactory;
 
+    /** @var list<string> */
+    public const INSTITUTION_TYPES = [
+        'Sekolah Tinggi',
+        'Universitas',
+        'Akademi',
+        'Institut',
+        'Politeknik',
+        'Akademi Komunitas',
+    ];
+
     protected $fillable = [
         'source_system',
         'source_code',

@@ -144,6 +144,34 @@ Response 200: `{ "data": { "saved": ["uuid1"], "duplicates": ["uuid2"], "rejecte
 } }
 ```
 
+---
+
+## Universities (V2 catalog, read-only, auth:sanctum, throttle:120,1)
+
+### `GET /api/universities?q={query}&province={province}&type={institution_type}&per_page=20&page=1`
+- `q` (opsional, maks 100): jika dikirim, wajib ≥2 karakter bermakna setelah normalisasi (`University::normalizeName`). Mencocokkan exact `npsn` (string, mempertahankan leading zero), `normalized_name`, `province`, dan `regency`.
+- `province` (opsional, maks 80): filter exact nilai provinsi kanonik (34 provinsi).
+- `type` (opsional): filter exact `institution_type` aktual (`Sekolah Tinggi`, `Universitas`, `Akademi`, `Institut`, `Politeknik`, `Akademi Komunitas`).
+- `per_page` (opsional, integer `1..50`, default `20`), `page` (opsional, integer `>=1`, default `1`).
+- Urutan: exact NPSN → exact nama → prefix nama → partial nama → provinsi/kabupaten, lalu `name ASC, id ASC`.
+- Tidak mengembalikan `source_metadata` maupun kolom spreadsheet mentah.
+```json
+{
+  "data": [
+    { "id": 4250, "npsn": "001058", "name": "Universitas Teuku Umar", "institution_type": "Universitas",
+      "institution_group": "Negeri", "province": "Prov. Aceh", "regency": "Kab. Aceh Barat",
+      "accreditation_status": "Baik Sekali" }
+  ],
+  "meta": { "current_page": 1, "per_page": 20, "total": 1, "last_page": 1 }
+}
+```
+
+### `GET /api/universities/{university}`
+Mengembalikan field aman universitas ditambah `"campuses": [...]` (`[]` bila belum ada kampus fisik terverifikasi). 404 jika tidak ditemukan.
+
+### `GET /api/universities/{university}/campuses`
+Mengembalikan `{ "data": [ ... ] }` daftar kampus fisik terverifikasi milik universitas tersebut (`[]` bila kosong). 404 jika universitas tidak ditemukan.
+
 ## Halaman web publik (Blade, bukan API)
 - `GET /privacy` — kebijakan privasi (data apa yang disimpan, untuk apa, cara hapus).
 - `GET /delete-account` — instruksi hapus akun (lewat app: Saya → Hapus akun; atau email admin).

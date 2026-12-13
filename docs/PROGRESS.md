@@ -145,7 +145,8 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 ### V2 — Katalog Universitas & Lokasi
 - [x] V2-UNI-01 Audit dan siapkan katalog universitas resmi
   - Audit 2 XLSX resmi Kemdiktisaintek (`perguruan-tinggi.xlsx` 4.303 baris + `perguruan-tinggi-terakreditasi.xlsx` 3.568 baris); migrasi `universities` & `university_campuses`, model/factory, `SpreadsheetReader` (XLSX/CSV native PHP tanpa dependency baru), `UniversityCatalogImporter`, command `php artisan catalog:import-universities` (`--dry-run`, `--accreditation`), 10 Feature tests lulus, import live ke MariaDB idempotent (4.303 PT, 3.568 terakreditasi, 0 kampus fiktif).
-- [ ] V2-UNI-02 University search API
+- [x] V2-UNI-02 University search API
+  - `GET /api/universities` (paginated SQL search, normalisasi sama dengan importer, ranking deterministik exact NPSN → exact/prefix/partial nama → wilayah, filter `province`/`type`, `per_page` 1..50), `GET /api/universities/{university}`, `GET /api/universities/{university}/campuses` di bawah `auth:sanctum` + `throttle:120,1`; `UniversitySearchApiTest` (10 test) lulus; MariaDB utuh (4.303 PT, 3.568 terakreditasi, 0 kampus).
 - [ ] V2-UNI-03 Link profile ke katalog & Android search picker
 - [ ] V2-MAP-01 MapLibre & OpenFreeMap map surface
 - [ ] V2-MAP-02 Persist koordinat places end-to-end
@@ -154,5 +155,5 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 
 ## Verifikasi terakhir
 
-- Backend: `php artisan test` → 64 passed (297 assertions, SQLite `:memory:`); `pint --test` → 101 files PASS; MariaDB `universities` = 4.303 (3.568 berakreditasi, 0 `university_campuses` fiktif).
+- Backend: `php artisan test` → 74 passed (400 assertions, SQLite `:memory:`); `pint --test` → 107 files PASS; MariaDB `universities` = 4.303 (3.568 berakreditasi, 0 `university_campuses` fiktif).
 - Android: `testDebugUnitTest` lulus; `assembleDebug` sukses; `lintDebug` sukses (0 error, warning tersisa); `assembleRelease` sukses (signed, 2.4 MB).
