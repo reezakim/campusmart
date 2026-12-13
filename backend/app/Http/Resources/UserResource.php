@@ -33,6 +33,7 @@ class UserResource extends JsonResource
                 'wake_alarm_enabled' => (bool) $this->settings->wake_alarm_enabled,
                 'depart_alarm_enabled' => (bool) $this->settings->depart_alarm_enabled,
                 'depart_reminder_enabled' => (bool) $this->settings->depart_reminder_enabled,
+                'route_history_opt_in' => (bool) $this->settings->route_history_opt_in,
             ]),
         ];
     }

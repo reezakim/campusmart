@@ -41,4 +41,13 @@ return [
         'allowed_email_domains' => env('ALLOWED_EMAIL_DOMAINS', ''),
     ],
 
+    'valhalla' => [
+        'base_url' => rtrim((string) env('VALHALLA_BASE_URL', ''), '/'),
+        'timeout_seconds' => (int) env('VALHALLA_TIMEOUT_SECONDS', 10),
+        'connect_timeout_seconds' => (int) env('VALHALLA_CONNECT_TIMEOUT_SECONDS', 3),
+        'region_label' => env('VALHALLA_REGION_LABEL', 'Jawa (Bandung & Jawa Barat)'),
+        'history_min_samples' => (int) env('ROUTE_HISTORY_MIN_SAMPLES', 5),
+        'route_ttl_minutes' => (int) env('ROUTE_ESTIMATE_TTL_MINUTES', 180),
+    ],
+
 ];

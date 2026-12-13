@@ -102,6 +102,7 @@ class MeController extends Controller
             'wake_alarm_enabled' => ['sometimes', 'boolean'],
             'depart_alarm_enabled' => ['sometimes', 'boolean'],
             'depart_reminder_enabled' => ['sometimes', 'boolean'],
+            'route_history_opt_in' => ['sometimes', 'boolean'],
         ]);
 
         $settings = $request->user()->settings()->firstOrCreate([]);
@@ -114,6 +115,7 @@ class MeController extends Controller
             'wake_alarm_enabled' => (bool) $settings->wake_alarm_enabled,
             'depart_alarm_enabled' => (bool) $settings->depart_alarm_enabled,
             'depart_reminder_enabled' => (bool) $settings->depart_reminder_enabled,
+            'route_history_opt_in' => (bool) $settings->route_history_opt_in,
         ]]);
     }
 

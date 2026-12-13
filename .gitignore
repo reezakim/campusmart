@@ -26,3 +26,6 @@ google-services.json
 *.log
 backups/
 backend/database/seeders/data/*.xlsx
+*.osm.pbf
+valhalla_tiles/
+docker/valhalla/custom_files/

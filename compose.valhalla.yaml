@@ -1,0 +1,38 @@
+# Dedicated private Valhalla routing overlay / node manifest for CampusMart.
+# Run on a host with >= 20 GB free disk and >= 4-8 GB RAM:
+#   docker compose -f compose.yaml -f compose.valhalla.yaml up -d valhalla
+# Or standalone on a separate private routing node:
+#   docker compose -f compose.valhalla.yaml up -d
+#
+# Do NOT expose port 8002 publicly. Laravel connects over the private Docker
+# network (http://valhalla:8002) or private VPN/LAN via VALHALLA_BASE_URL.
+
+services:
+  valhalla:
+    image: ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1
+    restart: unless-stopped
+    expose:
+      - "8002"
+    environment:
+      # Regional extract covering Bandung / West Java (Java island).
+      # Do not claim nationwide coverage unless a full Indonesia extract is built.
+      tile_urls: ${VALHALLA_TILE_URLS:-https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf}
+      use_tiles_ignore_pbf: "True"
+      build_elevation: "False"
+      build_admins: "True"
+      build_time_zones: "False"
+      build_tar: "True"
+      serve_tiles: "True"
+      force_rebuild: ${VALHALLA_FORCE_REBUILD:-False}
+      server_threads: ${VALHALLA_SERVER_THREADS:-2}
+    volumes:
+      - valhalla-data:/custom_files
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8002/status >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  valhalla-data: {}

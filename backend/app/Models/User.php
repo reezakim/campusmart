@@ -79,4 +79,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(WakeupFeedback::class);
     }
+
+    public function routeTrips(): HasMany
+    {
+        return $this->hasMany(RouteTrip::class);
+    }
 }

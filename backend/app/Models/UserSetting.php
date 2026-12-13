@@ -10,7 +10,7 @@ class UserSetting extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['user_id', 'arrive_early_minutes', 'traffic_buffer_minutes', 'wake_grace_minutes', 'wake_alarm_enabled', 'depart_alarm_enabled', 'depart_reminder_enabled'];
+    protected $fillable = ['user_id', 'arrive_early_minutes', 'traffic_buffer_minutes', 'wake_grace_minutes', 'wake_alarm_enabled', 'depart_alarm_enabled', 'depart_reminder_enabled', 'route_history_opt_in'];
 
     protected function casts(): array
     {
@@ -21,6 +21,7 @@ class UserSetting extends Model
             'wake_alarm_enabled' => 'boolean',
             'depart_alarm_enabled' => 'boolean',
             'depart_reminder_enabled' => 'boolean',
+            'route_history_opt_in' => 'boolean',
         ];
     }
 

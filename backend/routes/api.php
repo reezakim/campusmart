@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\CommuteOptionController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MorningHabitController;
 use App\Http\Controllers\Api\PlaceController;
+use App\Http\Controllers\Api\RouteController;
+use App\Http\Controllers\Api\RouteTripController;
 use App\Http\Controllers\Api\RoutineActivityController;
 use App\Http\Controllers\Api\SkipDateController;
 use App\Http\Controllers\Api\TrialController;
@@ -64,6 +66,13 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
 
     Route::get('/wakeup-feedbacks', [WakeupFeedbackController::class, 'index']);
     Route::put('/wakeup-feedbacks/{date}', [WakeupFeedbackController::class, 'upsert']);
+
+    Route::post('/routes/plan', [RouteController::class, 'plan'])->middleware('throttle:30,1');
+    Route::get('/route-trips/history', [RouteTripController::class, 'history']);
+    Route::post('/route-trips', [RouteTripController::class, 'store']);
+    Route::post('/route-trips/{id}/complete', [RouteTripController::class, 'complete'])->whereNumber('id');
+    Route::delete('/route-trips/{id}', [RouteTripController::class, 'destroy'])->whereNumber('id');
+    Route::delete('/route-trips', [RouteTripController::class, 'destroyAll']);
 
     Route::get('/bootstrap', [BootstrapController::class, 'show']);
 });
