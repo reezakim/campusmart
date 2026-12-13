@@ -28,6 +28,7 @@ data class SettingsDto(
     val wakeAlarmEnabled: Boolean = true,
     val departAlarmEnabled: Boolean = true,
     val departReminderEnabled: Boolean = true,
+    val routeHistoryOptIn: Boolean = false,
 )
 
 @Serializable
@@ -210,6 +211,7 @@ data class SettingsUpdateRequest(
     val wakeAlarmEnabled: Boolean? = null,
     val departAlarmEnabled: Boolean? = null,
     val departReminderEnabled: Boolean? = null,
+    val routeHistoryOptIn: Boolean? = null,
 )
 
 @Serializable
@@ -330,4 +332,105 @@ data class WakeupFeedbackRequest(
     val plannedWakeAt: String,
     val actualWakeAt: String,
     val note: String? = null,
+)
+
+@Serializable
+data class RouteCoordDto(val lat: Double, val lng: Double)
+
+@Serializable
+data class RoutePlanRequest(
+    val origin: RouteCoordDto,
+    val destination: RouteCoordDto,
+    val transportMode: String,
+    val departAt: String? = null,
+    val alternatives: Int = 2,
+)
+
+@Serializable
+data class RouteManeuverDto(
+    val instruction: String,
+    val distanceMeters: Int = 0,
+    val durationSeconds: Int = 0,
+    val type: Int = 0,
+    val beginShapeIndex: Int = 0,
+    val endShapeIndex: Int = 0,
+    val streetNames: List<String> = emptyList(),
+)
+
+@Serializable
+data class RouteOptionDto(
+    val routeId: String,
+    val isPrimary: Boolean = false,
+    val routeFingerprint: String = "",
+    val transportMode: String,
+    val costingProfile: String = "",
+    val distanceMeters: Int = 0,
+    val durationSeconds: Int = 0,
+    val baselineDurationSeconds: Int = 0,
+    val averageSpeedKmh: Double? = null,
+    val arrivalAt: String? = null,
+    val polyline6: String = "",
+    val maneuvers: List<RouteManeuverDto> = emptyList(),
+    val hasToll: Boolean = false,
+    val hasHighway: Boolean = false,
+    val hasFerry: Boolean = false,
+    val estimateSource: String = "routing_baseline",
+    val sampleCount: Int = 0,
+    val historicalMedianSeconds: Int? = null,
+    val historicalP80Seconds: Int? = null,
+    val bucketScope: String? = null,
+    val warnings: List<String> = emptyList(),
+)
+
+@Serializable
+data class RoutePlanDataDto(
+    val routes: List<RouteOptionDto> = emptyList(),
+    val regionLabel: String = "",
+    val departAt: String? = null,
+    val computedAt: String = "",
+    val expiresAt: String = "",
+    val liveTrafficAvailable: Boolean = false,
+)
+
+@Serializable
+data class StartRouteTripRequest(
+    val transportMode: String,
+    val routeFingerprint: String,
+    val originPlaceId: Long? = null,
+    val destinationPlaceId: Long? = null,
+    val originLabel: String? = null,
+    val destinationLabel: String? = null,
+    val plannedDistanceMeters: Int,
+    val plannedDurationSeconds: Int,
+    val estimateSource: String = "routing_baseline",
+    val consentForEta: Boolean = false,
+)
+
+@Serializable
+data class CompleteRouteTripRequest(
+    val status: String,
+    val actualDurationSeconds: Int? = null,
+    val consentForEta: Boolean? = null,
+)
+
+@Serializable
+data class RouteTripDto(
+    val id: Long,
+    val transportMode: String,
+    val costingProfile: String = "",
+    val routeFingerprint: String = "",
+    val originPlaceId: Long? = null,
+    val destinationPlaceId: Long? = null,
+    val originLabel: String? = null,
+    val destinationLabel: String? = null,
+    val plannedDistanceMeters: Int = 0,
+    val plannedDurationSeconds: Int = 0,
+    val actualDurationSeconds: Int? = null,
+    val startedAt: String = "",
+    val completedAt: String? = null,
+    val status: String = "in_progress",
+    val weekday: Int = 1,
+    val departureBucket: String = "",
+    val estimateSource: String = "routing_baseline",
+    val consentForEta: Boolean = false,
 )

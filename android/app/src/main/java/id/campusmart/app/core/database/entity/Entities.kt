@@ -85,6 +85,7 @@ data class SettingsEntity(
     val wakeAlarmEnabled: Boolean,
     val departAlarmEnabled: Boolean,
     val departReminderEnabled: Boolean,
+    val routeHistoryOptIn: Boolean = false,
 )
 
 @Entity(tableName = "skip_dates")
@@ -118,4 +119,24 @@ data class WakeupFeedbackEntity(
     val actualWakeAt: String,
     val delayMinutes: Int,
     val note: String?,
+)
+
+@Entity(tableName = "route_estimates")
+data class RouteEstimateEntity(
+    @PrimaryKey val transportMode: String,
+    val costingProfile: String,
+    val routeFingerprint: String,
+    val originLat: Double,
+    val originLng: Double,
+    val destLat: Double,
+    val destLng: Double,
+    val distanceMeters: Int,
+    val durationSeconds: Int,
+    val baselineDurationSeconds: Int,
+    val historicalMedianSeconds: Int?,
+    val historicalP80Seconds: Int?,
+    val estimateSource: String,
+    val sampleCount: Int,
+    val computedAtMs: Long,
+    val expiresAtMs: Long,
 )

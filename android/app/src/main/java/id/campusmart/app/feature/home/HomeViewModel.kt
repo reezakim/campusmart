@@ -2,6 +2,7 @@ package id.campusmart.app.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import id.campusmart.app.core.database.entity.PlaceEntity
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.UserEntity
 import id.campusmart.app.core.network.ApiResult
@@ -12,11 +13,14 @@ import id.campusmart.app.data.HabitRepository
 import id.campusmart.app.data.RoutineRepository
 import id.campusmart.app.data.ScheduleRepository
 import id.campusmart.app.data.SettingsRepository
+import id.campusmart.app.data.toDomain
+import id.campusmart.app.domain.CachedRouteEstimate
 import id.campusmart.app.domain.Estimator
 import id.campusmart.app.domain.Insight
 import id.campusmart.app.domain.InsightEngine
 import id.campusmart.app.domain.InsightInput
 import id.campusmart.app.domain.PlanCalculator
+import id.campusmart.app.domain.RouteCommuteResolver
 import id.campusmart.app.domain.WakeupFeedbackFormatter
 import id.campusmart.app.domain.model.ClassSession
 import id.campusmart.app.domain.model.CommuteOption
@@ -44,6 +48,7 @@ data class HomeUiState(
     val nextPlan: DayPlan? = null,
     val insights: List<Insight> = emptyList(),
     val activityEstimates: List<ActivityEstimateRow> = emptyList(),
+    val commuteEstimate: Estimate? = null,
     val skipTomorrow: Boolean = false,
     val skipTomorrowBusy: Boolean = false,
     val todayWakeupFeedback: WakeupFeedbackDto? = null,
@@ -71,6 +76,8 @@ class HomeViewModel(
     private var activities: List<RoutineActivity> = emptyList()
     private var trials: List<Trial> = emptyList()
     private var commutes: List<CommuteOption> = emptyList()
+    private var places: List<PlaceEntity> = emptyList()
+    private var routeEstimates: List<CachedRouteEstimate> = emptyList()
     private var settings: Settings = Settings(10, 0, 5)
     private var skipDates: Set<LocalDate> = emptySet()
     private var user: UserEntity? = null
@@ -88,6 +95,15 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             commuteRepository.observeCommute().collect { commutes = it; recompute() }
+        }
+        viewModelScope.launch {
+            dao.observePlaces().collect { places = it; recompute() }
+        }
+        viewModelScope.launch {
+            dao.observeRouteEstimates().collect { list ->
+                routeEstimates = list.map { it.toDomain() }
+                recompute()
+            }
         }
         viewModelScope.launch {
             settingsRepository.observeSettings().collect { settings = it; recompute() }
@@ -186,10 +202,21 @@ class HomeViewModel(
         val commuteTrials = trials.filter {
             it.subjectType == "commute" && it.subjectKey == (primary?.transport ?: "motorcycle")
         }
-        val commuteEstimate = Estimator.estimate(
-            primary?.mode ?: Mode.MANUAL,
-            primary?.manualMinutes ?: 30,
-            commuteTrials,
+        val homePlace = places.firstOrNull { it.kind == "home" }
+        val campusPlace = places.firstOrNull { it.kind == "campus" }
+        val homeCoords = if (homePlace?.lat != null && homePlace.lng != null) homePlace.lat to homePlace.lng else null
+        val campusCoords = if (campusPlace?.lat != null && campusPlace.lng != null) campusPlace.lat to campusPlace.lng else null
+        val expectedRouteMode = primary?.transport?.let(RouteCommuteResolver::toRouteMode)
+        val matchingRoute = expectedRouteMode?.let { mode ->
+            routeEstimates.firstOrNull { it.transportMode == mode }
+        }
+        val commuteEstimate = RouteCommuteResolver.resolve(
+            primaryOption = primary,
+            trials = commuteTrials,
+            cachedRoute = matchingRoute,
+            homeCoords = homeCoords,
+            campusCoords = campusCoords,
+            nowMs = System.currentTimeMillis(),
         )
         val calculator = PlanCalculator(classes, estimateRows.map { it.activity to it.estimate }, commuteEstimate, settings, skipDates)
         val today = calculator.planFor(now.toLocalDate())
@@ -215,6 +242,7 @@ class HomeViewModel(
             nextPlan = upcoming.firstOrNull(),
             insights = insights,
             activityEstimates = estimateRows,
+            commuteEstimate = commuteEstimate,
             skipTomorrow = now.toLocalDate().plusDays(1) in skipDates,
         )
     }

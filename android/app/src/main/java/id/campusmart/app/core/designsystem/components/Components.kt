@@ -233,6 +233,8 @@ fun CsAccuracyChip(estimate: Estimate, modifier: Modifier = Modifier) {
         EstimateSource.NOT_TESTED -> Triple("Belum diuji", CsColors.UjiBg, CsColors.Uji)
         EstimateSource.TRIAL_ROUGH -> Triple("Uji ${estimate.trialCount}/3", CsColors.UjiBg, CsColors.Uji)
         EstimateSource.TRIAL_ACCURATE -> Triple("Akurat, ${estimate.trialCount} data", CsColors.TepatBg, CsColors.Tepat)
+        EstimateSource.ROUTE_BASELINE -> Triple("Estimasi rute", CsColors.UjiBg, CsColors.Uji)
+        EstimateSource.ROUTE_HISTORICAL -> Triple("Riwayat rute (${estimate.trialCount})", CsColors.TepatBg, CsColors.Tepat)
     }
     Surface(
         modifier = modifier,

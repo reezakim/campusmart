@@ -3,6 +3,7 @@ package id.campusmart.app.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.WbSunny
@@ -26,6 +27,7 @@ import id.campusmart.app.R
 import id.campusmart.app.feature.auth.LoginRoute
 import id.campusmart.app.feature.home.HomeRoute
 import id.campusmart.app.feature.onboarding.OnboardingRoute
+import id.campusmart.app.feature.route.RouteRoute
 import id.campusmart.app.feature.routine.RoutineRoute
 import id.campusmart.app.feature.schedule.ScheduleRoute
 import id.campusmart.app.feature.settings.AlarmHelpScreen
@@ -38,6 +40,7 @@ private data class Tab(val route: String, val labelRes: Int, val icon: ImageVect
 private val tabs = listOf(
     Tab("home", R.string.tab_today, Icons.Rounded.WbSunny),
     Tab("schedule", R.string.tab_schedule, Icons.Rounded.CalendarMonth),
+    Tab("route", R.string.tab_route, Icons.Rounded.Directions),
     Tab("routine", R.string.tab_routine, Icons.Rounded.Today),
     Tab("settings", R.string.tab_me, Icons.Rounded.Person),
 )
@@ -97,11 +100,17 @@ fun CsNavHost(startDestination: String) {
                     onOpenMorningTrial = { navController.navigate("trial/morning") },
                     onOpenCommuteTrial = { navController.navigate("trial/commute") },
                     onOpenSchedule = { navController.navigateToTab("schedule") },
+                    onOpenRoute = { navController.navigateToTab("route") },
                     onOpenAlarmHelp = { navController.navigate("alarm-help") },
                 )
             }
             composable("schedule") {
                 ScheduleRoute()
+            }
+            composable("route") {
+                RouteRoute(
+                    onOpenSettings = { navController.navigateToTab("settings") },
+                )
             }
             composable("routine") {
                 RoutineRoute(

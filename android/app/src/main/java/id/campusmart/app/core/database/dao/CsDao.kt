@@ -10,6 +10,7 @@ import id.campusmart.app.core.database.entity.ClassSessionEntity
 import id.campusmart.app.core.database.entity.CommuteOptionEntity
 import id.campusmart.app.core.database.entity.MorningHabitEntity
 import id.campusmart.app.core.database.entity.PlaceEntity
+import id.campusmart.app.core.database.entity.RouteEstimateEntity
 import id.campusmart.app.core.database.entity.RoutineActivityEntity
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.SkipDateEntity
@@ -215,6 +216,18 @@ interface CsDao {
         items.forEach { upsertWakeupFeedback(it) }
     }
 
+    @Query("SELECT * FROM route_estimates")
+    fun observeRouteEstimates(): Flow<List<RouteEstimateEntity>>
+
+    @Query("SELECT * FROM route_estimates WHERE transportMode = :mode LIMIT 1")
+    suspend fun routeEstimateForMode(mode: String): RouteEstimateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRouteEstimate(estimate: RouteEstimateEntity)
+
+    @Query("DELETE FROM route_estimates")
+    suspend fun clearRouteEstimates()
+
     @Transaction
     suspend fun clearAll() {
         clearPlaces()
@@ -228,5 +241,6 @@ interface CsDao {
         clearActiveTimer()
         clearMorningHabits()
         clearWakeupFeedbacks()
+        clearRouteEstimates()
     }
 }

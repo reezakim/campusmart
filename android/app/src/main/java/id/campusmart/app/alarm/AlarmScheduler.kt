@@ -15,7 +15,7 @@ import id.campusmart.app.domain.AlarmSpec
 import id.campusmart.app.domain.AlarmType
 import id.campusmart.app.domain.Estimator
 import id.campusmart.app.domain.PlanCalculator
-import id.campusmart.app.domain.model.Mode
+import id.campusmart.app.domain.RouteCommuteResolver
 import id.campusmart.app.domain.model.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -44,6 +44,8 @@ class AlarmScheduler(
         val activities = dao.observeActivities().first()
         val trials = dao.observeTrials().first().map { it.toDomain() }
         val commutes = dao.observeCommute().first().map { it.toDomain() }
+        val places = dao.observePlaces().first()
+        val routeEstimates = dao.observeRouteEstimates().first().map { it.toDomain() }
         val settingsEntity = dao.observeSettings().first()
         val skipDates = dao.observeSkipDates().first().mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }.toSet()
 
@@ -55,6 +57,7 @@ class AlarmScheduler(
                 wakeAlarmEnabled = it.wakeAlarmEnabled,
                 departAlarmEnabled = it.departAlarmEnabled,
                 departReminderEnabled = it.departReminderEnabled,
+                routeHistoryOptIn = it.routeHistoryOptIn,
             )
         } ?: Settings(10, 0, 5)
 
@@ -65,10 +68,21 @@ class AlarmScheduler(
         }
         val primary = commutes.firstOrNull { it.isPrimary }
         val commuteTrials = trials.filter { it.subjectType == "commute" && it.subjectKey == (primary?.transport ?: "") }
-        val commuteEstimate = Estimator.estimate(
-            primary?.mode ?: Mode.MANUAL,
-            primary?.manualMinutes ?: 30,
-            commuteTrials,
+        val homePlace = places.firstOrNull { it.kind == "home" }
+        val campusPlace = places.firstOrNull { it.kind == "campus" }
+        val homeCoords = if (homePlace?.lat != null && homePlace.lng != null) homePlace.lat to homePlace.lng else null
+        val campusCoords = if (campusPlace?.lat != null && campusPlace.lng != null) campusPlace.lat to campusPlace.lng else null
+        val expectedRouteMode = primary?.transport?.let(RouteCommuteResolver::toRouteMode)
+        val matchingRoute = expectedRouteMode?.let { mode ->
+            routeEstimates.firstOrNull { it.transportMode == mode }
+        }
+        val commuteEstimate = RouteCommuteResolver.resolve(
+            primaryOption = primary,
+            trials = commuteTrials,
+            cachedRoute = matchingRoute,
+            homeCoords = homeCoords,
+            campusCoords = campusCoords,
+            nowMs = System.currentTimeMillis(),
         )
 
         val plans = PlanCalculator(classes, activityEstimates, commuteEstimate, settings, skipDates)

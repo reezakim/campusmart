@@ -124,4 +124,53 @@ class RoomMigrationTest {
             }
         }
     }
+
+    @Test
+    fun `migration 2 to 3 preserves settings and creates route_estimates non-destructively`() {
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { st ->
+                st.execute(
+                    """
+                    CREATE TABLE `settings` (
+                        `id` INTEGER NOT NULL,
+                        `arriveEarlyMinutes` INTEGER NOT NULL,
+                        `trafficBufferMinutes` INTEGER NOT NULL,
+                        `wakeGraceMinutes` INTEGER NOT NULL,
+                        `wakeAlarmEnabled` INTEGER NOT NULL,
+                        `departAlarmEnabled` INTEGER NOT NULL,
+                        `departReminderEnabled` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                st.execute("INSERT INTO `settings` VALUES (1, 15, 5, 5, 1, 1, 0)")
+
+                CsDatabase.MIGRATION_2_3_STATEMENTS.forEach { sql -> st.execute(sql) }
+
+                st.executeQuery("SELECT arriveEarlyMinutes, trafficBufferMinutes, routeHistoryOptIn FROM `settings` WHERE id = 1").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals(15, rs.getInt("arriveEarlyMinutes"))
+                    assertEquals(5, rs.getInt("trafficBufferMinutes"))
+                    assertEquals(0, rs.getInt("routeHistoryOptIn"))
+                }
+
+                st.execute(
+                    """
+                    INSERT INTO `route_estimates` VALUES (
+                        'motorcycle', 'motor_scooter', 'fp123',
+                        -6.9312, 107.7175, -6.9301, 107.7185,
+                        8400, 1260, 1260, NULL, NULL, 'routing_baseline', 0,
+                        1700000000000, 1700010800000
+                    )
+                    """.trimIndent(),
+                )
+                st.executeQuery("SELECT costingProfile, durationSeconds, estimateSource FROM `route_estimates` WHERE transportMode = 'motorcycle'").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("motor_scooter", rs.getString("costingProfile"))
+                    assertEquals(1260, rs.getInt("durationSeconds"))
+                    assertEquals("routing_baseline", rs.getString("estimateSource"))
+                }
+            }
+        }
+    }
 }

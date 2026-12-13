@@ -8,7 +8,7 @@ import java.time.LocalTime
 
 enum class Mode { MANUAL, TRIAL }
 
-enum class EstimateSource { MANUAL, NOT_TESTED, TRIAL_ROUGH, TRIAL_ACCURATE }
+enum class EstimateSource { MANUAL, NOT_TESTED, TRIAL_ROUGH, TRIAL_ACCURATE, ROUTE_BASELINE, ROUTE_HISTORICAL }
 
 data class Estimate(
     val minutes: Int,
@@ -58,6 +58,7 @@ data class Settings(
     val wakeAlarmEnabled: Boolean = true,
     val departAlarmEnabled: Boolean = true,
     val departReminderEnabled: Boolean = true,
+    val routeHistoryOptIn: Boolean = false,
 )
 
 data class DayPlan(

@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -42,6 +45,11 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:noHistory="true" />
+
+        <service
+            android:name=".navigation.NavigationForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <receiver
             android:name=".alarm.AlarmReceiver"

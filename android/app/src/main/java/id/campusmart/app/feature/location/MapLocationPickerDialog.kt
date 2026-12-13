@@ -124,21 +124,28 @@ fun MapLocationPickerDialog(
         scope.launch {
             locating = true
             statusNotice = null
-            val coords = DeviceLocationHelper.fetchCurrentLocation(context)
+            val fix = DeviceLocationHelper.fetchBestFix(context, requirePrecise = false)
             locating = false
-            if (coords != null) {
+            if (fix != null) {
                 coordinateSource = "gps"
-                moveMapTo(coords.first, coords.second, zoom = 15.5)
-                statusNotice = "Posisi saat ini ditemukan. Geser peta bila ingin menyesuaikan titik."
+                moveMapTo(fix.lat, fix.lng, zoom = 16.0)
+                val accuracyInfo = if (fix.accuracyMeters <= 35f) {
+                    "Posisi presisi (±${fix.accuracyMeters.toInt()} m) ditemukan."
+                } else {
+                    "Posisi perkiraan (±${fix.accuracyMeters.toInt()} m) ditemukan. Geser peta bila ingin lebih tepat."
+                }
+                statusNotice = accuracyInfo
             } else {
-                statusNotice = "Lokasi perangkat belum tersedia. Kamu tetap bisa geser pin secara manual."
+                statusNotice = "Lokasi perangkat belum tersedia atau kurang akurat. Kamu tetap bisa geser pin secara manual."
             }
         }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
             triggerCurrentLocation()
         } else {
@@ -206,7 +213,12 @@ fun MapLocationPickerDialog(
                             if (DeviceLocationHelper.hasLocationPermission(context)) {
                                 triggerCurrentLocation()
                             } else {
-                                permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                permissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    ),
+                                )
                             }
                         },
                         enabled = !locating,

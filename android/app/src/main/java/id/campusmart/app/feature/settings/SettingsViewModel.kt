@@ -243,6 +243,7 @@ class SettingsViewModel(
         wakeAlarm: Boolean? = null,
         departAlarm: Boolean? = null,
         departReminder: Boolean? = null,
+        routeHistoryOptIn: Boolean? = null,
     ) = viewModelScope.launch {
         handle(
             settingsRepository.update(
@@ -252,6 +253,7 @@ class SettingsViewModel(
                 wakeAlarmEnabled = wakeAlarm,
                 departAlarmEnabled = departAlarm,
                 departReminderEnabled = departReminder,
+                routeHistoryOptIn = routeHistoryOptIn,
             ),
         )
     }

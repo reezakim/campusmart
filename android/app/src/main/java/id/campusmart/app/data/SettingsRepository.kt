@@ -28,6 +28,7 @@ class SettingsRepository(
         wakeAlarmEnabled: Boolean? = null,
         departAlarmEnabled: Boolean? = null,
         departReminderEnabled: Boolean? = null,
+        routeHistoryOptIn: Boolean? = null,
     ): ApiResult<Unit> {
         return when (val result = safeApiCall {
             api.updateSettings(
@@ -38,6 +39,7 @@ class SettingsRepository(
                     wakeAlarmEnabled = wakeAlarmEnabled,
                     departAlarmEnabled = departAlarmEnabled,
                     departReminderEnabled = departReminderEnabled,
+                    routeHistoryOptIn = routeHistoryOptIn,
                 ),
             )
         }) {

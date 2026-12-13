@@ -74,6 +74,7 @@ fun HomeRoute(
     onOpenMorningTrial: () -> Unit,
     onOpenCommuteTrial: () -> Unit,
     onOpenSchedule: () -> Unit,
+    onOpenRoute: () -> Unit = {},
     onOpenAlarmHelp: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as CampuSmartApp
@@ -112,6 +113,7 @@ fun HomeRoute(
         onStartMorningTrial = onOpenMorningTrial,
         onStartCommuteTrial = onOpenCommuteTrial,
         onAddClass = onOpenSchedule,
+        onOpenRoute = onOpenRoute,
         onAlarmHelp = onOpenAlarmHelp,
         onToggleSkipTomorrow = vm::toggleSkipTomorrow,
         onRecordWakeupFeedback = { time -> vm.recordWakeupFeedback(time) },
@@ -128,6 +130,7 @@ fun HomeScreen(
     onStartMorningTrial: () -> Unit,
     onStartCommuteTrial: () -> Unit,
     onAddClass: () -> Unit,
+    onOpenRoute: () -> Unit = {},
     onAlarmHelp: () -> Unit,
     onToggleSkipTomorrow: () -> Unit,
     onRecordWakeupFeedback: (LocalTime) -> Unit = {},
@@ -201,9 +204,12 @@ fun HomeScreen(
                     }
                 }
 
-                if (state.activityEstimates.isNotEmpty()) {
+                if (state.activityEstimates.isNotEmpty() || state.commuteEstimate != null) {
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.commuteEstimate?.let { est ->
+                                item { CsAccuracyChip(est) }
+                            }
                             items(state.activityEstimates) { row ->
                                 CsAccuracyChip(row.estimate)
                             }
@@ -214,7 +220,10 @@ fun HomeScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         CsPrimaryButton("Mulai uji pagi", onStartMorningTrial)
-                        CsSecondaryButton("Saya berangkat", onStartCommuteTrial)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CsSecondaryButton("Saya berangkat", onStartCommuteTrial, modifier = Modifier.weight(1f))
+                            CsSecondaryButton("Cek rute", onOpenRoute, modifier = Modifier.weight(1f))
+                        }
                     }
                 }
 

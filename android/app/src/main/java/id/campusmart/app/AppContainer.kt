@@ -13,6 +13,7 @@ import id.campusmart.app.data.BootstrapRepository
 import id.campusmart.app.data.CommuteRepository
 import id.campusmart.app.data.HabitRepository
 import id.campusmart.app.data.ProfileRepository
+import id.campusmart.app.data.RouteRepository
 import id.campusmart.app.data.RoutineRepository
 import id.campusmart.app.data.ScheduleRepository
 import id.campusmart.app.data.SettingsRepository
@@ -39,4 +40,5 @@ class AppContainer(context: Context) {
     val commuteRepository = CommuteRepository(api, dao, alarmScheduler)
     val settingsRepository = SettingsRepository(api, dao, alarmScheduler)
     val trialRepository = TrialRepository(appContext, api, dao, alarmScheduler)
+    val routeRepository = RouteRepository(api, dao, alarmScheduler)
 }

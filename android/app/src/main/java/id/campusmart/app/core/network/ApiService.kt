@@ -6,6 +6,7 @@ import id.campusmart.app.core.network.dto.ClassSessionRequest
 import id.campusmart.app.core.network.dto.ClassSessionResponse
 import id.campusmart.app.core.network.dto.CommuteOptionDto
 import id.campusmart.app.core.network.dto.CommuteOptionRequest
+import id.campusmart.app.core.network.dto.CompleteRouteTripRequest
 import id.campusmart.app.core.network.dto.CreateMorningHabitRequest
 import id.campusmart.app.core.network.dto.DataResponse
 import id.campusmart.app.core.network.dto.DeleteAccountRequest
@@ -16,11 +17,15 @@ import id.campusmart.app.core.network.dto.MorningHabitsDashboardDto
 import id.campusmart.app.core.network.dto.OnboardingRequest
 import id.campusmart.app.core.network.dto.PlaceDto
 import id.campusmart.app.core.network.dto.PlaceRequest
+import id.campusmart.app.core.network.dto.RoutePlanDataDto
+import id.campusmart.app.core.network.dto.RoutePlanRequest
+import id.campusmart.app.core.network.dto.RouteTripDto
 import id.campusmart.app.core.network.dto.RoutineActivityCreateRequest
 import id.campusmart.app.core.network.dto.RoutineActivityDto
 import id.campusmart.app.core.network.dto.RoutineActivityUpdateRequest
 import id.campusmart.app.core.network.dto.SettingsDto
 import id.campusmart.app.core.network.dto.SettingsUpdateRequest
+import id.campusmart.app.core.network.dto.StartRouteTripRequest
 import id.campusmart.app.core.network.dto.TrialBatchRequest
 import id.campusmart.app.core.network.dto.TrialBatchResult
 import id.campusmart.app.core.network.dto.TrialDto
@@ -163,6 +168,27 @@ interface ApiService {
         @Path("date") date: String,
         @Body body: WakeupFeedbackRequest,
     ): Response<DataResponse<WakeupFeedbackDto>>
+
+    @POST("api/routes/plan")
+    suspend fun planRoute(@Body body: RoutePlanRequest): Response<DataResponse<RoutePlanDataDto>>
+
+    @GET("api/route-trips/history")
+    suspend fun routeTripHistory(@Query("limit") limit: Int = 30): Response<DataResponse<List<RouteTripDto>>>
+
+    @POST("api/route-trips")
+    suspend fun startRouteTrip(@Body body: StartRouteTripRequest): Response<DataResponse<RouteTripDto>>
+
+    @POST("api/route-trips/{id}/complete")
+    suspend fun completeRouteTrip(
+        @Path("id") id: Long,
+        @Body body: CompleteRouteTripRequest,
+    ): Response<DataResponse<RouteTripDto>>
+
+    @DELETE("api/route-trips/{id}")
+    suspend fun deleteRouteTrip(@Path("id") id: Long): Response<Unit>
+
+    @DELETE("api/route-trips")
+    suspend fun deleteAllRouteTrips(): Response<Unit>
 
     @GET("api/bootstrap")
     suspend fun bootstrap(): Response<DataResponse<BootstrapDto>>

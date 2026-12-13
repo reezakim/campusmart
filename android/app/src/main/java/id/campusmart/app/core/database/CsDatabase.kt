@@ -12,6 +12,7 @@ import id.campusmart.app.core.database.entity.ClassSessionEntity
 import id.campusmart.app.core.database.entity.CommuteOptionEntity
 import id.campusmart.app.core.database.entity.MorningHabitEntity
 import id.campusmart.app.core.database.entity.PlaceEntity
+import id.campusmart.app.core.database.entity.RouteEstimateEntity
 import id.campusmart.app.core.database.entity.RoutineActivityEntity
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.SkipDateEntity
@@ -32,8 +33,9 @@ import id.campusmart.app.core.database.entity.WakeupFeedbackEntity
         ActiveTimerEntity::class,
         MorningHabitEntity::class,
         WakeupFeedbackEntity::class,
+        RouteEstimateEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class CsDatabase : RoomDatabase() {
@@ -70,15 +72,46 @@ abstract class CsDatabase : RoomDatabase() {
             """.trimIndent(),
         )
 
+        val MIGRATION_2_3_STATEMENTS: List<String> = listOf(
+            "ALTER TABLE `settings` ADD COLUMN `routeHistoryOptIn` INTEGER NOT NULL DEFAULT 0",
+            """
+            CREATE TABLE IF NOT EXISTS `route_estimates` (
+                `transportMode` TEXT NOT NULL,
+                `costingProfile` TEXT NOT NULL,
+                `routeFingerprint` TEXT NOT NULL,
+                `originLat` REAL NOT NULL,
+                `originLng` REAL NOT NULL,
+                `destLat` REAL NOT NULL,
+                `destLng` REAL NOT NULL,
+                `distanceMeters` INTEGER NOT NULL,
+                `durationSeconds` INTEGER NOT NULL,
+                `baselineDurationSeconds` INTEGER NOT NULL,
+                `historicalMedianSeconds` INTEGER,
+                `historicalP80Seconds` INTEGER,
+                `estimateSource` TEXT NOT NULL,
+                `sampleCount` INTEGER NOT NULL,
+                `computedAtMs` INTEGER NOT NULL,
+                `expiresAtMs` INTEGER NOT NULL,
+                PRIMARY KEY(`transportMode`)
+            )
+            """.trimIndent(),
+        )
+
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_1_2_STATEMENTS.forEach { sql -> db.execSQL(sql) }
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_2_3_STATEMENTS.forEach { sql -> db.execSQL(sql) }
+            }
+        }
+
         fun build(context: Context): CsDatabase =
             Room.databaseBuilder(context, CsDatabase::class.java, "campusmart.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

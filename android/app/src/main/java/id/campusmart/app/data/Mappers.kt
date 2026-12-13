@@ -4,6 +4,7 @@ import id.campusmart.app.core.database.entity.ClassSessionEntity
 import id.campusmart.app.core.database.entity.CommuteOptionEntity
 import id.campusmart.app.core.database.entity.MorningHabitEntity
 import id.campusmart.app.core.database.entity.PlaceEntity
+import id.campusmart.app.core.database.entity.RouteEstimateEntity
 import id.campusmart.app.core.database.entity.RoutineActivityEntity
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.TrialEntity
@@ -18,6 +19,7 @@ import id.campusmart.app.core.network.dto.SettingsDto
 import id.campusmart.app.core.network.dto.TrialDto
 import id.campusmart.app.core.network.dto.UserDto
 import id.campusmart.app.core.network.dto.WakeupFeedbackDto
+import id.campusmart.app.domain.CachedRouteEstimate
 import id.campusmart.app.domain.model.ClassSession
 import id.campusmart.app.domain.model.CommuteOption
 import id.campusmart.app.domain.model.Mode
@@ -51,6 +53,7 @@ fun SettingsDto.toEntity(): SettingsEntity = SettingsEntity(
     wakeAlarmEnabled = wakeAlarmEnabled,
     departAlarmEnabled = departAlarmEnabled,
     departReminderEnabled = departReminderEnabled,
+    routeHistoryOptIn = routeHistoryOptIn,
 )
 
 fun SettingsEntity.toDomain(): Settings = Settings(
@@ -60,6 +63,7 @@ fun SettingsEntity.toDomain(): Settings = Settings(
     wakeAlarmEnabled = wakeAlarmEnabled,
     departAlarmEnabled = departAlarmEnabled,
     departReminderEnabled = departReminderEnabled,
+    routeHistoryOptIn = routeHistoryOptIn,
 )
 
 fun PlaceDto.toEntity(): PlaceEntity = PlaceEntity(
@@ -89,6 +93,19 @@ fun WakeupFeedbackDto.toEntity(): WakeupFeedbackEntity = WakeupFeedbackEntity(
     actualWakeAt = actualWakeAt,
     delayMinutes = delayMinutes,
     note = note,
+)
+
+fun RouteEstimateEntity.toDomain(): CachedRouteEstimate = CachedRouteEstimate(
+    transportMode = transportMode,
+    originLat = originLat,
+    originLng = originLng,
+    destLat = destLat,
+    destLng = destLng,
+    baselineDurationSeconds = baselineDurationSeconds,
+    historicalP80Seconds = historicalP80Seconds,
+    estimateSource = estimateSource,
+    sampleCount = sampleCount,
+    expiresAtMs = expiresAtMs,
 )
 
 fun ClassSessionDto.toEntity(): ClassSessionEntity = ClassSessionEntity(

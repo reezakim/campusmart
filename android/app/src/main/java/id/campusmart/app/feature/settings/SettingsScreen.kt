@@ -115,7 +115,7 @@ fun SettingsScreen(
     onSetTimeFormat: (TimeFormatMode) -> Unit = {},
     onSaveProfile: () -> Unit,
     onSaveAddress: () -> Unit,
-    onUpdateSettings: (Int?, Int?, Int?, Boolean?, Boolean?, Boolean?) -> Unit,
+    onUpdateSettings: (Int?, Int?, Int?, Boolean?, Boolean?, Boolean?, Boolean?) -> Unit,
     onAlarmHelp: () -> Unit,
     onLogout: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -370,13 +370,13 @@ fun SettingsScreen(
             item {
                 CardColumn {
                     BufferRow("Datang lebih awal", state.settings.arriveEarly) { value ->
-                        onUpdateSettings(value, null, null, null, null, null)
+                        onUpdateSettings(value, null, null, null, null, null, null)
                     }
                     BufferRow("Cadangan macet", state.settings.trafficBuffer) { value ->
-                        onUpdateSettings(null, value, null, null, null, null)
+                        onUpdateSettings(null, value, null, null, null, null, null)
                     }
                     BufferRow("Jeda bangun", state.settings.wakeGrace) { value ->
-                        onUpdateSettings(null, null, value, null, null, null)
+                        onUpdateSettings(null, null, value, null, null, null, null)
                     }
                 }
             }
@@ -385,16 +385,33 @@ fun SettingsScreen(
             item {
                 CardColumn {
                     ToggleRow("Alarm bangun", state.settings.wakeAlarmEnabled) { value ->
-                        onUpdateSettings(null, null, null, value, null, null)
+                        onUpdateSettings(null, null, null, value, null, null, null)
                     }
                     HorizontalDivider(color = CsColors.Garis)
                     ToggleRow("Alarm berangkat", state.settings.departAlarmEnabled) { value ->
-                        onUpdateSettings(null, null, null, null, value, null)
+                        onUpdateSettings(null, null, null, null, value, null, null)
                     }
                     HorizontalDivider(color = CsColors.Garis)
                     ToggleRow("Pengingat 10 menit sebelum berangkat", state.settings.departReminderEnabled) { value ->
-                        onUpdateSettings(null, null, null, null, null, value)
+                        onUpdateSettings(null, null, null, null, null, value, null)
                     }
+                }
+            }
+
+            item { SectionTitle("Rute & ETA pribadi") }
+            item {
+                CardColumn {
+                    ToggleRow(
+                        "Simpan riwayat perjalanan untuk ETA pribadi",
+                        state.settings.routeHistoryOptIn,
+                    ) { value ->
+                        onUpdateSettings(null, null, null, null, null, null, value)
+                    }
+                    Text(
+                        "Hanya menyimpan ringkasan durasi, jarak, dan moda transportasi (tanpa jejak titik GPS mentah). ETA pribadi otomatis aktif setelah minimal 5 perjalanan tersimpan, dan riwayat dapat dihapus kapan saja di menu Rute.",
+                        style = CsType.caption,
+                        color = CsColors.Tinta2,
+                    )
                 }
             }
 
@@ -558,7 +575,7 @@ private fun SettingsPreview() {
             onUpdate = {},
             onSaveProfile = {},
             onSaveAddress = {},
-            onUpdateSettings = { _, _, _, _, _, _ -> },
+            onUpdateSettings = { _, _, _, _, _, _, _ -> },
             onAlarmHelp = {},
             onLogout = {},
             onDeleteAccount = {},
