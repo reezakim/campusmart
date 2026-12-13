@@ -22,7 +22,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.campusmart.app.CampuSmartApp
-import id.campusmart.app.core.asClock
+import id.campusmart.app.core.asUserClock
 import id.campusmart.app.core.designsystem.CsColors
 import id.campusmart.app.core.designsystem.CsShape
 import id.campusmart.app.core.designsystem.CsSpacing
@@ -64,9 +66,15 @@ import id.campusmart.app.core.designsystem.components.CsTrialDots
 import id.campusmart.app.core.designsystem.components.CsMinuteStepper
 import id.campusmart.app.core.designsystem.components.CsModeToggle
 import id.campusmart.app.core.designsystem.components.CsInsightCard
+import id.campusmart.app.core.location.GeocodingProvider
+import id.campusmart.app.core.network.dto.UniversityCampusDto
+import id.campusmart.app.core.network.dto.UniversityDto
 import id.campusmart.app.data.ClassInput
+import id.campusmart.app.data.UniversityRepository
 import id.campusmart.app.domain.model.ClassSession
 import id.campusmart.app.domain.model.Mode
+import id.campusmart.app.feature.location.MapLocationPickerDialog
+import id.campusmart.app.feature.location.PickedLocation
 import id.campusmart.app.feature.routine.ActivityCard
 import id.campusmart.app.feature.routine.AddActivitySheet
 import id.campusmart.app.feature.routine.AddCommuteSheet
@@ -74,6 +82,8 @@ import id.campusmart.app.feature.routine.CommuteCardRow
 import id.campusmart.app.feature.routine.RoutineUiState
 import id.campusmart.app.feature.routine.transportLabel
 import id.campusmart.app.feature.schedule.ClassEditSheet
+import id.campusmart.app.feature.university.UniversityPickerField
+import java.util.Locale
 
 private val timezones = listOf(
     "Asia/Jakarta" to "WIB",
@@ -91,7 +101,9 @@ fun OnboardingRoute(
     val c = app.container
     val vm: OnboardingViewModel = viewModel {
         OnboardingViewModel(
+            initialStep = step,
             profileRepository = c.profileRepository,
+            universityRepository = c.universityRepository,
             scheduleRepository = c.scheduleRepository,
             routineRepository = c.routineRepository,
             commuteRepository = c.commuteRepository,
@@ -101,18 +113,18 @@ fun OnboardingRoute(
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(step) { vm.bindStep(step) }
-    LaunchedEffect(state.step) {
-        if (state.step != step) onStepChanged(state.step)
-    }
-
     OnboardingScreen(
         state = state,
+        universityRepository = c.universityRepository,
+        geocodingProvider = c.geocodingProvider,
         onUpdate = vm::updateField,
-        onSaveProfile = { vm.saveProfile {} },
-        onSaveAddress = { vm.saveAddress {} },
+        onSelectUniversity = vm::selectUniversity,
+        onSelectVerifiedCampus = vm::selectVerifiedCampus,
+        onSaveProfile = { vm.saveProfile(onStepChanged) },
+        onSaveAddress = { vm.saveAddress(onStepChanged) },
         onSaveClass = { input, close -> vm.saveClass(input, close) },
-        onDeleteClass = vm::deleteClass,
+        onDeleteClass = { id, onDeleted -> vm.deleteClass(id, onDeleted) },
+        onClearDeleteClassError = vm::clearDeleteClassError,
         onSetActivityMode = vm::setActivityMode,
         onSetActivityMinutes = vm::setActivityMinutes,
         onAddActivity = { label, _, minutes -> vm.addActivity(label, minutes) },
@@ -121,16 +133,16 @@ fun OnboardingRoute(
         onUpdateCommute = vm::updateCommute,
         onNext = {
             when (state.step) {
-                "profile" -> vm.saveProfile {}
-                "address" -> vm.saveAddress {}
-                "schedule" -> vm.advanceFromSchedule {}
-                "routine" -> vm.advanceFromRoutine {}
-                "commute" -> vm.advanceFromCommute {}
+                "profile" -> vm.saveProfile(onStepChanged)
+                "address" -> vm.saveAddress(onStepChanged)
+                "schedule" -> vm.advanceFromSchedule(onStepChanged)
+                "routine" -> vm.advanceFromRoutine(onStepChanged)
+                "commute" -> vm.advanceFromCommute(onStepChanged)
             }
         },
         onBack = {
             val index = onboardingOrder.indexOf(state.step)
-            if (index > 0) vm.goBack(onboardingOrder[index - 1])
+            if (index > 0) onStepChanged(onboardingOrder[index - 1])
         },
         onFinish = { vm.finish { onFinished() } },
         onMessageShown = vm::messageShown,
@@ -140,11 +152,16 @@ fun OnboardingRoute(
 @Composable
 fun OnboardingScreen(
     state: OnboardingUiState,
+    universityRepository: UniversityRepository? = null,
+    geocodingProvider: GeocodingProvider? = null,
     onUpdate: ((OnboardingUiState) -> OnboardingUiState) -> Unit,
+    onSelectUniversity: (UniversityDto) -> Unit = {},
+    onSelectVerifiedCampus: (UniversityCampusDto) -> Unit = {},
     onSaveProfile: () -> Unit,
     onSaveAddress: () -> Unit,
     onSaveClass: (ClassInput, () -> Unit) -> Unit,
-    onDeleteClass: (Long) -> Unit,
+    onDeleteClass: (Long, () -> Unit) -> Unit,
+    onClearDeleteClassError: () -> Unit = {},
     onSetActivityMode: (id.campusmart.app.domain.model.RoutineActivity, Boolean) -> Unit,
     onSetActivityMinutes: (id.campusmart.app.domain.model.RoutineActivity, Int) -> Unit,
     onAddActivity: (String, String, Int) -> Unit,
@@ -178,12 +195,13 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (state.stepIndex > 0) {
-                        CsSecondaryButton("Kembali", onBack, modifier = Modifier.weight(1f))
+                        CsSecondaryButton("Kembali", onBack, modifier = Modifier.weight(1f), enabled = !state.saving)
                     }
                     CsPrimaryButton(
                         if (state.step == "profile") "Simpan dan lanjut" else "Lanjut",
                         onNext,
                         modifier = Modifier.weight(1f),
+                        loading = state.saving,
                     )
                 }
             }
@@ -208,9 +226,9 @@ fun OnboardingScreen(
             Text(subtitleFor(state.step), style = CsType.body, color = CsColors.Tinta2)
 
             when (state.step) {
-                "profile" -> ProfileStep(state, onUpdate)
-                "address" -> AddressStep(state, onUpdate)
-                "schedule" -> ScheduleStep(state, onSaveClass, onDeleteClass)
+                "profile" -> ProfileStep(state, universityRepository, onUpdate, onSelectUniversity)
+                "address" -> AddressStep(state, geocodingProvider, onUpdate, onSelectVerifiedCampus)
+                "schedule" -> ScheduleStep(state, onSaveClass, onDeleteClass, onClearDeleteClassError)
                 "routine" -> RoutineStep(state, onSetActivityMode, onSetActivityMinutes, onAddActivity)
                 "commute" -> CommuteStep(state, onAddCommute, onSetPrimary, onUpdateCommute)
                 "summary" -> SummaryStep(state, onFinish)
@@ -239,7 +257,12 @@ private fun subtitleFor(step: String): String = when (step) {
 }
 
 @Composable
-private fun ProfileStep(state: OnboardingUiState, onUpdate: ((OnboardingUiState) -> OnboardingUiState) -> Unit) {
+private fun ProfileStep(
+    state: OnboardingUiState,
+    universityRepository: UniversityRepository?,
+    onUpdate: ((OnboardingUiState) -> OnboardingUiState) -> Unit,
+    onSelectUniversity: (UniversityDto) -> Unit,
+) {
     OutlinedTextField(
         value = state.nickname,
         onValueChange = { value -> onUpdate { it.copy(nickname = value.take(40)) } },
@@ -249,15 +272,35 @@ private fun ProfileStep(state: OnboardingUiState, onUpdate: ((OnboardingUiState)
         supportingText = state.fieldErrors["nickname"]?.let { { Text(it) } },
         modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
-        value = state.university,
-        onValueChange = { value -> onUpdate { it.copy(university = value.take(120)) } },
-        label = { Text("Universitas") },
-        singleLine = true,
-        isError = state.fieldErrors["university"] != null,
-        supportingText = state.fieldErrors["university"]?.let { { Text(it) } },
-        modifier = Modifier.fillMaxWidth(),
-    )
+    if (universityRepository != null) {
+        UniversityPickerField(
+            universityName = state.university,
+            universityId = state.universityId,
+            manualMode = state.manualUniversityMode,
+            error = state.fieldErrors["university"] ?: state.fieldErrors["profile.university"],
+            repository = universityRepository,
+            onSelectFromCatalog = onSelectUniversity,
+            onManualModeChange = { manual ->
+                onUpdate {
+                    it.copy(
+                        manualUniversityMode = manual,
+                        universityId = if (manual) null else it.universityId,
+                    )
+                }
+            },
+            onManualNameChange = { value -> onUpdate { it.copy(university = value, universityId = null) } },
+        )
+    } else {
+        OutlinedTextField(
+            value = state.university,
+            onValueChange = { value -> onUpdate { it.copy(university = value.take(180)) } },
+            label = { Text("Universitas") },
+            singleLine = true,
+            isError = state.fieldErrors["university"] != null,
+            supportingText = state.fieldErrors["university"]?.let { { Text(it) } },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     OutlinedTextField(
         value = state.faculty,
         onValueChange = { value -> onUpdate { it.copy(faculty = value.take(120)) } },
@@ -295,23 +338,70 @@ private fun ProfileStep(state: OnboardingUiState, onUpdate: ((OnboardingUiState)
 }
 
 @Composable
-private fun AddressStep(state: OnboardingUiState, onUpdate: ((OnboardingUiState) -> OnboardingUiState) -> Unit) {
+private fun AddressStep(
+    state: OnboardingUiState,
+    geocodingProvider: GeocodingProvider?,
+    onUpdate: ((OnboardingUiState) -> OnboardingUiState) -> Unit,
+    onSelectVerifiedCampus: (UniversityCampusDto) -> Unit,
+) {
+    var pickingKind by remember { mutableStateOf<String?>(null) }
+
     OutlinedTextField(
         value = state.homeLabel,
         onValueChange = { value -> onUpdate { it.copy(homeLabel = value.take(30)) } },
-        label = { Text("Label rumah") },
+        label = { Text("Label rumah / kos") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     OutlinedTextField(
         value = state.homeAddress,
         onValueChange = { value -> onUpdate { it.copy(homeAddress = value.take(255)) } },
-        label = { Text("Alamat rumah") },
+        label = { Text("Alamat rumah / kos") },
         minLines = 2,
         isError = state.fieldErrors["home_address"] != null,
         supportingText = state.fieldErrors["home_address"]?.let { { Text(it) } },
         modifier = Modifier.fillMaxWidth(),
     )
+    LocationPinControl(
+        lat = state.homeLat,
+        lng = state.homeLng,
+        source = state.homeCoordinateSource,
+        pickLabel = "Pilih titik rumah di peta",
+        onPick = { pickingKind = "home" },
+        onClear = { onUpdate { it.copy(homeLat = null, homeLng = null, homeCoordinateSource = null) } },
+    )
+
+    if (state.verifiedCampuses.isNotEmpty()) {
+        Text("Kampus terverifikasi", style = CsType.bodyStrong, color = CsColors.Tinta)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            state.verifiedCampuses.forEach { campus ->
+                val selected = state.selectedCampusId == campus.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CsShape.card)
+                        .background(if (selected) CsColors.TepatBg else Color.White)
+                        .border(1.dp, if (selected) CsColors.Tepat else CsColors.Garis, CsShape.card)
+                        .clickable { onSelectVerifiedCampus(campus) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(campus.name, style = CsType.bodyStrong, color = CsColors.Tinta)
+                        campus.address?.let { Text(it, style = CsType.caption, color = CsColors.Tinta2) }
+                    }
+                    Text(if (selected) "Dipilih" else "Pilih", style = CsType.caption, color = CsColors.Subuh)
+                }
+            }
+        }
+    } else if (state.universityId != null) {
+        Text(
+            "Lokasi kampus resmi untuk ${state.university} belum tersedia di katalog. Kamu bisa menandai titik kampusmu sendiri di peta.",
+            style = CsType.caption,
+            color = CsColors.Tinta2,
+        )
+    }
+
     OutlinedTextField(
         value = state.campusLabel,
         onValueChange = { value -> onUpdate { it.copy(campusLabel = value.take(30)) } },
@@ -328,6 +418,23 @@ private fun AddressStep(state: OnboardingUiState, onUpdate: ((OnboardingUiState)
         supportingText = state.fieldErrors["campus_address"]?.let { { Text(it) } },
         modifier = Modifier.fillMaxWidth(),
     )
+    LocationPinControl(
+        lat = state.campusLat,
+        lng = state.campusLng,
+        source = state.campusCoordinateSource,
+        pickLabel = "Pilih titik kampus di peta",
+        onPick = { pickingKind = "campus" },
+        onClear = {
+            onUpdate {
+                it.copy(
+                    campusLat = null,
+                    campusLng = null,
+                    campusCoordinateSource = null,
+                    selectedCampusId = null,
+                )
+            }
+        },
+    )
     OutlinedTextField(
         value = state.campusBuilding,
         onValueChange = { value -> onUpdate { it.copy(campusBuilding = value.take(60)) } },
@@ -335,13 +442,104 @@ private fun AddressStep(state: OnboardingUiState, onUpdate: ((OnboardingUiState)
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
+
+    if (pickingKind != null && geocodingProvider != null) {
+        val isHome = pickingKind == "home"
+        MapLocationPickerDialog(
+            title = if (isHome) "Pilih titik rumah / kos" else "Pilih titik kampus",
+            initialLat = if (isHome) state.homeLat else state.campusLat,
+            initialLng = if (isHome) state.homeLng else state.campusLng,
+            initialSource = if (isHome) state.homeCoordinateSource else state.campusCoordinateSource,
+            geocodingProvider = geocodingProvider,
+            onDismiss = { pickingKind = null },
+            onConfirm = { picked: PickedLocation ->
+                if (isHome) {
+                    onUpdate {
+                        it.copy(
+                            homeLat = picked.lat,
+                            homeLng = picked.lng,
+                            homeCoordinateSource = picked.coordinateSource,
+                            homeAddress = if (picked.suggestedAddress != null && it.homeAddress.isBlank()) {
+                                picked.suggestedAddress.take(255)
+                            } else {
+                                it.homeAddress
+                            },
+                        )
+                    }
+                } else {
+                    onUpdate {
+                        it.copy(
+                            campusLat = picked.lat,
+                            campusLng = picked.lng,
+                            campusCoordinateSource = picked.coordinateSource,
+                            selectedCampusId = null,
+                            campusAddress = if (picked.suggestedAddress != null && it.campusAddress.isBlank()) {
+                                picked.suggestedAddress.take(255)
+                            } else {
+                                it.campusAddress
+                            },
+                        )
+                    }
+                }
+                pickingKind = null
+            },
+        )
+    }
+}
+
+@Composable
+fun LocationPinControl(
+    lat: Double?,
+    lng: Double?,
+    source: String?,
+    pickLabel: String,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = onPick) {
+                Icon(Icons.Rounded.Map, contentDescription = null, tint = CsColors.Subuh, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (lat != null && lng != null) "Ubah titik di peta" else pickLabel,
+                    style = CsType.bodyStrong,
+                    color = CsColors.Subuh,
+                )
+            }
+            if (lat != null && lng != null) {
+                TextButton(onClick = onClear) {
+                    Text("Hapus titik", style = CsType.caption, color = CsColors.Telat)
+                }
+            }
+        }
+        if (lat != null && lng != null) {
+            val formatted = String.format(Locale.US, "%.5f, %.5f", lat, lng)
+            val sourceLabel = when (source) {
+                "photon" -> "pencarian alamat"
+                "gps" -> "lokasi perangkat"
+                "catalog_campus" -> "katalog kampus"
+                else -> "pin manual"
+            }
+            Text(
+                "Koordinat tersimpan: $formatted ($sourceLabel)",
+                style = CsType.caption,
+                color = CsColors.Tepat,
+            )
+        }
+    }
 }
 
 @Composable
 private fun ScheduleStep(
     state: OnboardingUiState,
     onSaveClass: (ClassInput, () -> Unit) -> Unit,
-    onDeleteClass: (Long) -> Unit,
+    onDeleteClass: (Long, () -> Unit) -> Unit,
+    onClearDeleteClassError: () -> Unit,
 ) {
     var showSheet by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ClassSession?>(null) }
@@ -360,12 +558,15 @@ private fun ScheduleStep(
                 Column(Modifier.weight(1f)) {
                     Text(session.courseName, style = CsType.bodyStrong, color = CsColors.Tinta)
                     Text(
-                        "${id.campusmart.app.core.dayName(session.day)} ${session.start.asClock()}–${session.end.asClock()}",
+                        "${id.campusmart.app.core.dayName(session.day)} ${session.start.asUserClock()}–${session.end.asUserClock()}",
                         style = CsType.caption,
                         color = CsColors.Tinta2,
                     )
                 }
-                TextButton(onClick = { deleteTarget = session }) {
+                TextButton(onClick = {
+                    onClearDeleteClassError()
+                    deleteTarget = session
+                }) {
                     Text("Hapus", style = CsType.caption, color = CsColors.Telat)
                 }
             }
@@ -388,17 +589,42 @@ private fun ScheduleStep(
     }
 
     deleteTarget?.let { target ->
+        val isDeleting = state.deletingClassId == target.id
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Hapus kelas?", style = CsType.title) },
-            text = { Text("${target.courseName} akan dihapus dari jadwal.", style = CsType.body) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteClass(target.id)
+            onDismissRequest = {
+                if (!isDeleting) {
+                    onClearDeleteClassError()
                     deleteTarget = null
-                }) { Text("Hapus", color = CsColors.Telat) }
+                }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Batal") } },
+            title = { Text("Hapus kelas?", style = CsType.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${target.courseName} akan dihapus dari jadwal.", style = CsType.body)
+                    state.deleteClassError?.let { Text(it, style = CsType.caption, color = CsColors.Telat) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onDeleteClass(target.id) { deleteTarget = null } },
+                    enabled = !isDeleting,
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = CsColors.Telat)
+                    } else {
+                        Text("Hapus", color = CsColors.Telat)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        onClearDeleteClassError()
+                        deleteTarget = null
+                    },
+                    enabled = !isDeleting,
+                ) { Text("Batal") }
+            },
         )
     }
 }
@@ -491,7 +717,7 @@ private fun SummaryStep(state: OnboardingUiState, onFinish: () -> Unit) {
             CsInsightCard(insight.text)
         }
 
-        CsPrimaryButton("Aktifkan alarm", onFinish)
+        CsPrimaryButton("Aktifkan alarm", onFinish, loading = state.saving)
         Text(
             "Izin notifikasi dan alarm akan diminta setelah ini.",
             style = CsType.caption,
@@ -510,7 +736,7 @@ private fun OnboardingProfilePreview() {
             onSaveProfile = {},
             onSaveAddress = {},
             onSaveClass = { _, _ -> },
-            onDeleteClass = {},
+            onDeleteClass = { _, _ -> },
             onSetActivityMode = { _, _ -> },
             onSetActivityMinutes = { _, _ -> },
             onAddActivity = { _, _, _ -> },

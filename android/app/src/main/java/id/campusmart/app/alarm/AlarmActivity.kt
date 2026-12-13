@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.text.format.DateFormat
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.campusmart.app.CampuSmartApp
+import id.campusmart.app.core.ClockFormatter
 import id.campusmart.app.core.designsystem.CsColors
 import id.campusmart.app.core.designsystem.CsTheme
 import id.campusmart.app.core.designsystem.CsType
@@ -173,7 +176,12 @@ class AlarmActivity : ComponentActivity() {
             runCatching { vibrator?.cancel() }
         }
 
-        val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        val store = (applicationContext as? CampuSmartApp)?.container?.sessionStore
+        val use24Hour = ClockFormatter.resolveUse24Hour(
+            store?.timeFormatCache ?: id.campusmart.app.core.TimeFormatMode.SYSTEM,
+            DateFormat.is24HourFormat(this),
+        )
+        val time = ClockFormatter.format(LocalTime.now(), use24Hour)
         val date = planDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("id-ID")))
 
         Box(

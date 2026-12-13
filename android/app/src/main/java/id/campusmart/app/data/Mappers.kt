@@ -2,18 +2,22 @@ package id.campusmart.app.data
 
 import id.campusmart.app.core.database.entity.ClassSessionEntity
 import id.campusmart.app.core.database.entity.CommuteOptionEntity
+import id.campusmart.app.core.database.entity.MorningHabitEntity
 import id.campusmart.app.core.database.entity.PlaceEntity
 import id.campusmart.app.core.database.entity.RoutineActivityEntity
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.TrialEntity
 import id.campusmart.app.core.database.entity.UserEntity
+import id.campusmart.app.core.database.entity.WakeupFeedbackEntity
 import id.campusmart.app.core.network.dto.ClassSessionDto
 import id.campusmart.app.core.network.dto.CommuteOptionDto
+import id.campusmart.app.core.network.dto.MorningHabitDto
 import id.campusmart.app.core.network.dto.PlaceDto
 import id.campusmart.app.core.network.dto.RoutineActivityDto
 import id.campusmart.app.core.network.dto.SettingsDto
 import id.campusmart.app.core.network.dto.TrialDto
 import id.campusmart.app.core.network.dto.UserDto
+import id.campusmart.app.core.network.dto.WakeupFeedbackDto
 import id.campusmart.app.domain.model.ClassSession
 import id.campusmart.app.domain.model.CommuteOption
 import id.campusmart.app.domain.model.Mode
@@ -37,6 +41,7 @@ fun UserDto.toEntity(): UserEntity = UserEntity(
     faculty = profile?.faculty,
     major = profile?.major,
     semester = profile?.semester,
+    universityId = profile?.universityId,
 )
 
 fun SettingsDto.toEntity(): SettingsEntity = SettingsEntity(
@@ -57,7 +62,34 @@ fun SettingsEntity.toDomain(): Settings = Settings(
     departReminderEnabled = departReminderEnabled,
 )
 
-fun PlaceDto.toEntity(): PlaceEntity = PlaceEntity(kind, label, address, building)
+fun PlaceDto.toEntity(): PlaceEntity = PlaceEntity(
+    kind = kind,
+    label = label,
+    address = address,
+    building = building,
+    lat = lat,
+    lng = lng,
+    coordinateSource = coordinateSource,
+    universityId = universityId,
+    universityCampusId = universityCampusId,
+)
+
+fun MorningHabitDto.toEntity(snapshotDate: String): MorningHabitEntity = MorningHabitEntity(
+    id = id,
+    title = title,
+    sortOrder = sortOrder,
+    isActive = isActive,
+    completedToday = completedToday,
+    snapshotDate = snapshotDate,
+)
+
+fun WakeupFeedbackDto.toEntity(): WakeupFeedbackEntity = WakeupFeedbackEntity(
+    feedbackDate = feedbackDate,
+    plannedWakeAt = plannedWakeAt,
+    actualWakeAt = actualWakeAt,
+    delayMinutes = delayMinutes,
+    note = note,
+)
 
 fun ClassSessionDto.toEntity(): ClassSessionEntity = ClassSessionEntity(
     id = id,

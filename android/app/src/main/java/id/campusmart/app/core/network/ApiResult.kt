@@ -17,12 +17,20 @@ sealed interface ApiResult<out T> {
 
 private val errorJson = Json { ignoreUnknownKeys = true }
 
+@Suppress("UNCHECKED_CAST")
 suspend fun <T> safeApiCall(block: suspend () -> Response<T>): ApiResult<T> {
     return try {
         val response = block()
         val body = response.body()
-        if (response.isSuccessful && body != null) {
-            ApiResult.Success(body)
+        if (response.isSuccessful) {
+            when {
+                body != null -> ApiResult.Success(body)
+                response.code() == 204 || response.code() == 205 -> ApiResult.Success(Unit as T)
+                else -> ApiResult.HttpError(
+                    code = response.code(),
+                    message = defaultMessage(response.code()),
+                )
+            }
         } else {
             val raw = response.errorBody()?.string().orEmpty()
             val parsed = runCatching { errorJson.decodeFromString<ErrorBodyDto>(raw) }.getOrNull()

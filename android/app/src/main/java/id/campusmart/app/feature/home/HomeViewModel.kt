@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.UserEntity
 import id.campusmart.app.core.network.ApiResult
+import id.campusmart.app.core.network.dto.WakeupFeedbackDto
 import id.campusmart.app.data.BootstrapRepository
 import id.campusmart.app.data.CommuteRepository
+import id.campusmart.app.data.HabitRepository
 import id.campusmart.app.data.RoutineRepository
 import id.campusmart.app.data.ScheduleRepository
 import id.campusmart.app.data.SettingsRepository
@@ -15,20 +17,22 @@ import id.campusmart.app.domain.Insight
 import id.campusmart.app.domain.InsightEngine
 import id.campusmart.app.domain.InsightInput
 import id.campusmart.app.domain.PlanCalculator
+import id.campusmart.app.domain.WakeupFeedbackFormatter
 import id.campusmart.app.domain.model.ClassSession
 import id.campusmart.app.domain.model.CommuteOption
 import id.campusmart.app.domain.model.DayPlan
 import id.campusmart.app.domain.model.Estimate
+import id.campusmart.app.domain.model.Mode
 import id.campusmart.app.domain.model.RoutineActivity
 import id.campusmart.app.domain.model.Settings
 import id.campusmart.app.domain.model.Trial
-import id.campusmart.app.domain.model.Mode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 data class ActivityEstimateRow(val activity: RoutineActivity, val estimate: Estimate)
@@ -41,6 +45,11 @@ data class HomeUiState(
     val insights: List<Insight> = emptyList(),
     val activityEstimates: List<ActivityEstimateRow> = emptyList(),
     val skipTomorrow: Boolean = false,
+    val skipTomorrowBusy: Boolean = false,
+    val todayWakeupFeedback: WakeupFeedbackDto? = null,
+    val habitCompletedToday: Int = 0,
+    val habitTotalToday: Int = 0,
+    val habitStreak: Int = 0,
     val offline: Boolean = false,
     val message: String? = null,
 )
@@ -51,6 +60,7 @@ class HomeViewModel(
     private val routineRepository: RoutineRepository,
     private val commuteRepository: CommuteRepository,
     private val settingsRepository: SettingsRepository,
+    private val habitRepository: HabitRepository,
     private val userFlow: kotlinx.coroutines.flow.Flow<UserEntity?>,
     private val dao: id.campusmart.app.core.database.dao.CsDao,
 ) : ViewModel() {
@@ -97,14 +107,62 @@ class HomeViewModel(
             is ApiResult.NetworkError -> _state.value = _state.value.copy(offline = true)
             is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
         }
+        refreshHabitsSummary()
+    }
+
+    private suspend fun refreshHabitsSummary() {
+        val today = LocalDate.now(zone())
+        when (val res = habitRepository.fetchDashboard(today)) {
+            is ApiResult.Success -> {
+                val active = res.data.habits.filter { it.isActive }
+                _state.value = _state.value.copy(
+                    habitCompletedToday = active.count { it.completedToday },
+                    habitTotalToday = active.size,
+                    habitStreak = res.data.stats.currentStreak,
+                    todayWakeupFeedback = res.data.todayWakeupFeedback,
+                )
+            }
+
+            else -> Unit
+        }
     }
 
     fun toggleSkipTomorrow() = viewModelScope.launch {
-        val tomorrow = LocalDate.now(zone())
-        when (val result = settingsRepository.setSkipDate(tomorrow, tomorrow !in skipDates)) {
-            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
-            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
-            else -> Unit
+        if (_state.value.skipTomorrowBusy) return@launch
+        val userZone = zone()
+        val tomorrow = WakeupFeedbackFormatter.tomorrowInZone(userZone)
+        val shouldSkip = tomorrow !in skipDates
+        _state.value = _state.value.copy(skipTomorrowBusy = true)
+        when (val result = settingsRepository.setSkipDate(tomorrow, shouldSkip)) {
+            is ApiResult.Success -> _state.value = _state.value.copy(
+                skipTomorrowBusy = false,
+                message = if (shouldSkip) "Alarm besok dilewati." else "Alarm besok diaktifkan kembali.",
+            )
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(skipTomorrowBusy = false, message = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(
+                skipTomorrowBusy = false,
+                message = "Tidak ada koneksi. Perubahan belum tersimpan.",
+            )
+        }
+    }
+
+    fun recordWakeupFeedback(actualWakeTime: LocalTime, note: String? = null) = viewModelScope.launch {
+        val userZone = zone()
+        val today = LocalDate.now(userZone)
+        val plannedLocal = _state.value.todayPlan?.wakeAt ?: LocalDateTime.of(today, LocalTime.of(5, 30))
+        val actualLocal = LocalDateTime.of(today, actualWakeTime)
+        val plannedInstant = plannedLocal.atZone(userZone).toInstant()
+        val actualInstant = actualLocal.atZone(userZone).toInstant()
+
+        when (val res = habitRepository.saveWakeupFeedback(today, plannedInstant, actualInstant, note)) {
+            is ApiResult.Success -> _state.value = _state.value.copy(
+                todayWakeupFeedback = res.data,
+                message = "Catatan bangun tersimpan: ${WakeupFeedbackFormatter.formatDelta(res.data.delayMinutes)}.",
+            )
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(message = res.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Catatan bangun belum tersimpan.")
         }
     }
 

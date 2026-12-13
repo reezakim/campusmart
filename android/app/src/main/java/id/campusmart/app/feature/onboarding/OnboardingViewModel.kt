@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import id.campusmart.app.core.database.entity.UserEntity
 import id.campusmart.app.core.datastore.SessionStore
 import id.campusmart.app.core.network.ApiResult
+import id.campusmart.app.core.network.dto.UniversityCampusDto
+import id.campusmart.app.core.network.dto.UniversityDto
 import id.campusmart.app.data.ClassInput
 import id.campusmart.app.data.CommuteRepository
 import id.campusmart.app.data.ProfileRepository
 import id.campusmart.app.data.RoutineRepository
 import id.campusmart.app.data.ScheduleRepository
 import id.campusmart.app.data.SettingsRepository
+import id.campusmart.app.data.UniversityRepository
 import id.campusmart.app.domain.Estimator
 import id.campusmart.app.domain.Insight
 import id.campusmart.app.domain.InsightEngine
@@ -39,16 +42,26 @@ val onboardingOrder = listOf("profile", "address", "schedule", "routine", "commu
 data class OnboardingUiState(
     val step: String = "profile",
     val nickname: String = "",
+    val universityId: Long? = null,
     val university: String = "",
+    val manualUniversityMode: Boolean = false,
     val faculty: String = "",
     val major: String = "",
     val semester: String = "1",
     val timezone: String = "Asia/Jakarta",
     val homeLabel: String = "Rumah",
     val homeAddress: String = "",
+    val homeLat: Double? = null,
+    val homeLng: Double? = null,
+    val homeCoordinateSource: String? = null,
     val campusLabel: String = "Kampus",
     val campusAddress: String = "",
     val campusBuilding: String = "",
+    val campusLat: Double? = null,
+    val campusLng: Double? = null,
+    val campusCoordinateSource: String? = null,
+    val selectedCampusId: Long? = null,
+    val verifiedCampuses: List<UniversityCampusDto> = emptyList(),
     val classes: List<ClassSession> = emptyList(),
     val activities: List<ActivityRow> = emptyList(),
     val commutes: List<CommuteRow> = emptyList(),
@@ -56,6 +69,8 @@ data class OnboardingUiState(
     val plan: DayPlan? = null,
     val insights: List<Insight> = emptyList(),
     val saving: Boolean = false,
+    val deletingClassId: Long? = null,
+    val deleteClassError: String? = null,
     val message: String? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
 ) {
@@ -64,14 +79,18 @@ data class OnboardingUiState(
 }
 
 class OnboardingViewModel(
+    initialStep: String,
     private val profileRepository: ProfileRepository,
+    private val universityRepository: UniversityRepository,
     private val scheduleRepository: ScheduleRepository,
     private val routineRepository: RoutineRepository,
     private val commuteRepository: CommuteRepository,
     private val settingsRepository: SettingsRepository,
     private val sessionStore: SessionStore,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(OnboardingUiState())
+    private val _state = MutableStateFlow(
+        OnboardingUiState(step = if (initialStep in onboardingOrder) initialStep else "profile"),
+    )
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()
 
     private var user: UserEntity? = null
@@ -82,13 +101,6 @@ class OnboardingViewModel(
     private var settings: Settings = Settings(10, 0, 5)
     private var formLoaded = false
 
-    fun bindStep(step: String) {
-        val normalized = if (step in onboardingOrder) step else "profile"
-        if (_state.value.step != normalized) {
-            _state.value = _state.value.copy(step = normalized)
-        }
-    }
-
     init {
         viewModelScope.launch {
             profileRepository.observeUser().collect { entity ->
@@ -97,12 +109,15 @@ class OnboardingViewModel(
                     formLoaded = true
                     _state.value = _state.value.copy(
                         nickname = entity.nickname ?: entity.name.substringBefore(" "),
+                        universityId = entity.universityId,
                         university = entity.university.orEmpty(),
+                        manualUniversityMode = entity.universityId == null && !entity.university.isNullOrBlank(),
                         faculty = entity.faculty.orEmpty(),
                         major = entity.major.orEmpty(),
                         semester = (entity.semester ?: 1).toString(),
                         timezone = entity.timezone,
                     )
+                    entity.universityId?.let { loadCampuses(it) }
                 }
             }
         }
@@ -113,9 +128,16 @@ class OnboardingViewModel(
                 _state.value = _state.value.copy(
                     homeLabel = home?.label ?: _state.value.homeLabel,
                     homeAddress = if (_state.value.homeAddress.isBlank()) home?.address.orEmpty() else _state.value.homeAddress,
+                    homeLat = _state.value.homeLat ?: home?.lat,
+                    homeLng = _state.value.homeLng ?: home?.lng,
+                    homeCoordinateSource = _state.value.homeCoordinateSource ?: home?.coordinateSource,
                     campusLabel = campus?.label ?: _state.value.campusLabel,
                     campusAddress = if (_state.value.campusAddress.isBlank()) campus?.address.orEmpty() else _state.value.campusAddress,
                     campusBuilding = if (_state.value.campusBuilding.isBlank()) campus?.building.orEmpty() else _state.value.campusBuilding,
+                    campusLat = _state.value.campusLat ?: campus?.lat,
+                    campusLng = _state.value.campusLng ?: campus?.lng,
+                    campusCoordinateSource = _state.value.campusCoordinateSource ?: campus?.coordinateSource,
+                    selectedCampusId = _state.value.selectedCampusId ?: campus?.universityCampusId,
                 )
             }
         }
@@ -126,18 +148,52 @@ class OnboardingViewModel(
         viewModelScope.launch { settingsRepository.observeSettings().collect { settings = it; recompute() } }
         viewModelScope.launch {
             profileRepository.refreshMe()
+            profileRepository.refreshPlaces()
             scheduleRepository.refresh()
             routineRepository.refresh()
             commuteRepository.refresh()
         }
     }
 
+    private fun loadCampuses(universityId: Long) = viewModelScope.launch {
+        when (val result = universityRepository.campuses(universityId)) {
+            is ApiResult.Success -> _state.value = _state.value.copy(verifiedCampuses = result.data)
+            else -> _state.value = _state.value.copy(verifiedCampuses = emptyList())
+        }
+    }
+
+    fun selectUniversity(uni: UniversityDto) {
+        _state.value = _state.value.copy(
+            universityId = uni.id,
+            university = uni.name,
+            manualUniversityMode = false,
+            selectedCampusId = null,
+            verifiedCampuses = emptyList(),
+            fieldErrors = emptyMap(),
+            message = null,
+        )
+        loadCampuses(uni.id)
+    }
+
+    fun selectVerifiedCampus(campus: UniversityCampusDto) {
+        _state.value = _state.value.copy(
+            selectedCampusId = campus.id,
+            campusLabel = campus.name.take(30),
+            campusAddress = campus.address ?: _state.value.campusAddress,
+            campusLat = campus.lat,
+            campusLng = campus.lng,
+            campusCoordinateSource = if (campus.lat != null && campus.lng != null) "catalog_campus" else null,
+            fieldErrors = emptyMap(),
+        )
+    }
+
     fun updateField(block: (OnboardingUiState) -> OnboardingUiState) {
         _state.value = block(_state.value).copy(message = null, fieldErrors = emptyMap())
     }
 
-    fun saveProfile(onNext: () -> Unit) = viewModelScope.launch {
+    fun saveProfile(onNext: (String) -> Unit) = viewModelScope.launch {
         val s = _state.value
+        if (s.saving) return@launch
         val errors = mutableMapOf<String, String>()
         if (s.nickname.trim().length < 2) errors["nickname"] = "Nama panggilan minimal 2 huruf."
         if (s.university.trim().isBlank()) errors["university"] = "Universitas wajib diisi."
@@ -147,21 +203,26 @@ class OnboardingViewModel(
             _state.value = s.copy(fieldErrors = errors)
             return@launch
         }
-        run(
-            profileRepository.updateProfile(
-                nickname = s.nickname.trim(),
-                timezone = s.timezone,
-                university = s.university.trim(),
-                faculty = s.faculty.ifBlank { null },
-                major = s.major.ifBlank { null },
-                semester = semester,
-            ),
-            onSuccess = { advance() },
+        _state.value = s.copy(saving = true, message = null, fieldErrors = emptyMap())
+        val saved = profileRepository.updateProfile(
+            nickname = s.nickname.trim(),
+            timezone = s.timezone,
+            university = s.university.trim(),
+            universityId = if (s.manualUniversityMode) null else s.universityId,
+            faculty = s.faculty.ifBlank { null },
+            major = s.major.ifBlank { null },
+            semester = semester,
         )
+        if (saved !is ApiResult.Success) {
+            handleError(saved)
+            return@launch
+        }
+        advanceToStep("address", onNext)
     }
 
-    fun saveAddress(onNext: () -> Unit) = viewModelScope.launch {
+    fun saveAddress(onNext: (String) -> Unit) = viewModelScope.launch {
         val s = _state.value
+        if (s.saving) return@launch
         val errors = mutableMapOf<String, String>()
         if (s.homeAddress.trim().length < 5) errors["home_address"] = "Alamat rumah minimal 5 karakter."
         if (s.campusAddress.trim().length < 5) errors["campus_address"] = "Alamat kampus minimal 5 karakter."
@@ -169,22 +230,36 @@ class OnboardingViewModel(
             _state.value = s.copy(fieldErrors = errors)
             return@launch
         }
-        val home = profileRepository.savePlace("home", s.homeLabel.ifBlank { "Rumah" }, s.homeAddress.trim(), null)
-        if (home is ApiResult.HttpError) {
-            run(home, {})
+        _state.value = s.copy(saving = true, message = null, fieldErrors = emptyMap())
+        val home = profileRepository.savePlace(
+            kind = "home",
+            label = s.homeLabel.ifBlank { "Rumah" },
+            address = s.homeAddress.trim(),
+            building = null,
+            lat = s.homeLat,
+            lng = s.homeLng,
+            coordinateSource = s.homeCoordinateSource,
+        )
+        if (home !is ApiResult.Success) {
+            handleError(home)
             return@launch
         }
         val campus = profileRepository.savePlace(
-            "campus",
-            s.campusLabel.ifBlank { "Kampus" },
-            s.campusAddress.trim(),
-            s.campusBuilding.ifBlank { null },
+            kind = "campus",
+            label = s.campusLabel.ifBlank { "Kampus" },
+            address = s.campusAddress.trim(),
+            building = s.campusBuilding.ifBlank { null },
+            lat = s.campusLat,
+            lng = s.campusLng,
+            coordinateSource = s.campusCoordinateSource,
+            universityId = if (s.manualUniversityMode) null else s.universityId,
+            universityCampusId = s.selectedCampusId,
         )
-        if (campus is ApiResult.HttpError) {
-            run(campus, {})
+        if (campus !is ApiResult.Success) {
+            handleError(campus)
             return@launch
         }
-        run(profileRepository.updateOnboarding("address"), onSuccess = { advance() })
+        advanceToStep("schedule", onNext)
     }
 
     fun saveClass(input: ClassInput, onSaved: () -> Unit) = viewModelScope.launch {
@@ -199,48 +274,62 @@ class OnboardingViewModel(
         }
     }
 
-    fun deleteClass(id: Long) = viewModelScope.launch {
+    fun deleteClass(id: Long, onDeleted: () -> Unit = {}) = viewModelScope.launch {
+        if (_state.value.deletingClassId != null) return@launch
+        _state.value = _state.value.copy(deletingClassId = id, deleteClassError = null)
         when (val result = scheduleRepository.delete(id)) {
-            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
-            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
-            else -> Unit
+            is ApiResult.Success -> {
+                _state.value = _state.value.copy(deletingClassId = null, deleteClassError = null, message = "Kelas dihapus.")
+                onDeleted()
+            }
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(deletingClassId = null, deleteClassError = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(deletingClassId = null, deleteClassError = "Tidak ada koneksi. Kelas gagal dihapus.")
         }
     }
 
-    fun advanceFromSchedule(onNext: () -> Unit) = viewModelScope.launch {
+    fun clearDeleteClassError() {
+        _state.value = _state.value.copy(deleteClassError = null)
+    }
+
+    fun advanceFromSchedule(onNext: (String) -> Unit) = viewModelScope.launch {
+        if (_state.value.saving) return@launch
         if (classes.isEmpty()) {
             _state.value = _state.value.copy(message = "Tambah minimal satu kelas dulu ya.")
             return@launch
         }
-        run(profileRepository.updateOnboarding("routine"), onSuccess = { advance() })
+        _state.value = _state.value.copy(saving = true, message = null, fieldErrors = emptyMap())
+        advanceToStep("routine", onNext)
     }
 
-    fun advanceFromRoutine(onNext: () -> Unit) = viewModelScope.launch {
-        run(profileRepository.updateOnboarding("commute"), onSuccess = { advance() })
+    fun advanceFromRoutine(onNext: (String) -> Unit) = viewModelScope.launch {
+        if (_state.value.saving) return@launch
+        _state.value = _state.value.copy(saving = true, message = null, fieldErrors = emptyMap())
+        advanceToStep("commute", onNext)
     }
 
-    fun advanceFromCommute(onNext: () -> Unit) = viewModelScope.launch {
+    fun advanceFromCommute(onNext: (String) -> Unit) = viewModelScope.launch {
+        if (_state.value.saving) return@launch
         if (commutes.none { it.isPrimary }) {
             _state.value = _state.value.copy(message = "Pilih satu moda perjalanan sebagai utama.")
             return@launch
         }
-        run(profileRepository.updateOnboarding("summary"), onSuccess = { advance() })
+        _state.value = _state.value.copy(saving = true, message = null, fieldErrors = emptyMap())
+        advanceToStep("summary", onNext)
     }
 
     fun finish(onDone: suspend () -> Unit) = viewModelScope.launch {
+        if (_state.value.saving) return@launch
+        _state.value = _state.value.copy(saving = true, message = null, fieldErrors = emptyMap())
         when (val result = profileRepository.updateOnboarding("done")) {
             is ApiResult.Success -> {
                 sessionStore.updateOnboardingStep("done")
+                _state.value = _state.value.copy(saving = false)
                 onDone()
             }
 
-            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
-            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Coba lagi.")
+            else -> handleError(result)
         }
-    }
-
-    fun goBack(step: String) {
-        _state.value = _state.value.copy(step = step, message = null, fieldErrors = emptyMap())
     }
 
     fun setActivityMode(activity: RoutineActivity, trial: Boolean) = viewModelScope.launch {
@@ -280,17 +369,23 @@ class OnboardingViewModel(
         _state.value = _state.value.copy(message = null)
     }
 
-    private fun advance() {
-        val current = onboardingOrder.indexOf(_state.value.step).coerceAtLeast(0)
-        val next = onboardingOrder.getOrNull(current + 1) ?: "summary"
-        _state.value = _state.value.copy(step = next, message = null, fieldErrors = emptyMap())
+    private suspend fun advanceToStep(next: String, onNext: (String) -> Unit) {
+        when (val result = profileRepository.updateOnboarding(next)) {
+            is ApiResult.Success -> {
+                sessionStore.updateOnboardingStep(next)
+                _state.value = _state.value.copy(saving = false, message = null, fieldErrors = emptyMap())
+                onNext(next)
+            }
+
+            else -> handleError(result)
+        }
     }
 
-    private suspend fun run(result: ApiResult<*>, onSuccess: () -> Unit) {
+    private fun handleError(result: ApiResult<*>) {
         when (result) {
-            is ApiResult.Success -> onSuccess()
             is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message, fieldErrors = result.fieldErrors, saving = false)
             is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Coba lagi.", saving = false)
+            is ApiResult.Success -> _state.value = _state.value.copy(saving = false)
         }
     }
 

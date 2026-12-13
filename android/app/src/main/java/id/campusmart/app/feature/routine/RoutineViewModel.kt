@@ -2,13 +2,19 @@ package id.campusmart.app.feature.routine
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import id.campusmart.app.core.database.entity.SettingsEntity
+import id.campusmart.app.core.database.entity.UserEntity
 import id.campusmart.app.core.network.ApiResult
+import id.campusmart.app.core.network.dto.HabitStatsDto
+import id.campusmart.app.core.network.dto.MorningHabitDto
+import id.campusmart.app.core.network.dto.WakeupFeedbackDto
 import id.campusmart.app.data.CommuteRepository
+import id.campusmart.app.data.HabitRepository
+import id.campusmart.app.data.ProfileRepository
 import id.campusmart.app.data.RoutineRepository
 import id.campusmart.app.data.SettingsRepository
 import id.campusmart.app.data.TrialRepository
 import id.campusmart.app.domain.Estimator
+import id.campusmart.app.domain.WakeupFeedbackFormatter
 import id.campusmart.app.domain.model.CommuteOption
 import id.campusmart.app.domain.model.Estimate
 import id.campusmart.app.domain.model.Mode
@@ -21,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -41,6 +49,11 @@ data class RoutineUiState(
     val activities: List<ActivityRow> = emptyList(),
     val commutes: List<CommuteRow> = emptyList(),
     val settings: Settings = Settings(10, 0, 5),
+    val habits: List<MorningHabitDto> = emptyList(),
+    val habitStats: HabitStatsDto = HabitStatsDto(),
+    val todayWakeupFeedback: WakeupFeedbackDto? = null,
+    val recentWakeupFeedbacks: List<WakeupFeedbackDto> = emptyList(),
+    val habitsLoading: Boolean = false,
     val message: String? = null,
     val history: HistoryState? = null,
 )
@@ -57,6 +70,8 @@ class RoutineViewModel(
     private val commuteRepository: CommuteRepository,
     private val settingsRepository: SettingsRepository,
     private val trialRepository: TrialRepository,
+    private val habitRepository: HabitRepository,
+    private val profileRepository: ProfileRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(RoutineUiState())
     val state: StateFlow<RoutineUiState> = _state.asStateFlow()
@@ -65,9 +80,13 @@ class RoutineViewModel(
     private var trials: List<Trial> = emptyList()
     private var commutes: List<CommuteOption> = emptyList()
     private var settings: Settings = Settings(10, 0, 5)
+    private var user: UserEntity? = null
     private var loaded = false
 
     init {
+        viewModelScope.launch {
+            profileRepository.observeUser().collect { user = it }
+        }
         viewModelScope.launch {
             routineRepository.observeActivities().collect { activities = it; recompute() }
         }
@@ -81,11 +100,102 @@ class RoutineViewModel(
             settingsRepository.observeSettings().collect { settings = it; recompute() }
         }
         viewModelScope.launch {
+            habitRepository.observeHabits().collect { cached ->
+                if (_state.value.habits.isEmpty() && cached.isNotEmpty()) {
+                    _state.value = _state.value.copy(
+                        habits = cached.map {
+                            MorningHabitDto(
+                                id = it.id,
+                                title = it.title,
+                                sortOrder = it.sortOrder,
+                                isActive = it.isActive,
+                                completedToday = it.completedToday,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             routineRepository.refresh()
             commuteRepository.refresh()
             settingsRepository.refreshSkipDates()
+            refreshHabits()
             loaded = true
             recompute()
+        }
+    }
+
+    private fun userZone(): ZoneId = runCatching { ZoneId.of(user?.timezone ?: "Asia/Jakarta") }
+        .getOrDefault(ZoneId.of("Asia/Jakarta"))
+
+    fun refreshHabits() = viewModelScope.launch {
+        _state.value = _state.value.copy(habitsLoading = true)
+        when (val result = habitRepository.fetchDashboard(LocalDate.now(userZone()))) {
+            is ApiResult.Success -> _state.value = _state.value.copy(
+                habitsLoading = false,
+                habits = result.data.habits,
+                habitStats = result.data.stats,
+                todayWakeupFeedback = result.data.todayWakeupFeedback,
+                recentWakeupFeedbacks = result.data.recentWakeupFeedbacks,
+            )
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(habitsLoading = false, message = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(habitsLoading = false)
+        }
+    }
+
+    fun toggleHabit(habit: MorningHabitDto, completed: Boolean) = viewModelScope.launch {
+        val today = LocalDate.now(userZone())
+        when (val result = habitRepository.setHabitCompleted(habit.id, today, completed)) {
+            is ApiResult.Success -> refreshHabits()
+            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
+        }
+    }
+
+    fun addHabit(title: String) = viewModelScope.launch {
+        if (title.trim().isBlank()) return@launch
+        when (val result = habitRepository.createHabit(title)) {
+            is ApiResult.Success -> {
+                _state.value = _state.value.copy(message = "Kebiasaan pagi ditambahkan.")
+                refreshHabits()
+            }
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
+        }
+    }
+
+    fun deleteHabit(habit: MorningHabitDto) = viewModelScope.launch {
+        when (val result = habitRepository.deleteHabit(habit.id)) {
+            is ApiResult.Success -> {
+                _state.value = _state.value.copy(message = "Kebiasaan pagi dihapus.")
+                refreshHabits()
+            }
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
+        }
+    }
+
+    fun saveWakeupFeedback(plannedTime: LocalTime, actualTime: LocalTime, note: String) = viewModelScope.launch {
+        val zone = userZone()
+        val today = LocalDate.now(zone)
+        val plannedInstant = LocalDateTime.of(today, plannedTime).atZone(zone).toInstant()
+        val actualInstant = LocalDateTime.of(today, actualTime).atZone(zone).toInstant()
+
+        when (val result = habitRepository.saveWakeupFeedback(today, plannedInstant, actualInstant, note)) {
+            is ApiResult.Success -> {
+                _state.value = _state.value.copy(
+                    todayWakeupFeedback = result.data,
+                    message = "Feedback bangun disimpan: ${WakeupFeedbackFormatter.formatDelta(result.data.delayMinutes)}.",
+                )
+                refreshHabits()
+            }
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
         }
     }
 

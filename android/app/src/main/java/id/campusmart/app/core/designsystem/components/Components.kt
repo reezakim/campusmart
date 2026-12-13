@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +50,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
+import id.campusmart.app.core.LocalUse24HourFormat
+import id.campusmart.app.core.asUserClock
 import id.campusmart.app.core.designsystem.CsColors
 import id.campusmart.app.core.designsystem.CsShape
 import id.campusmart.app.core.designsystem.CsSpacing
@@ -322,9 +328,9 @@ fun CsClassCard(
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(64.dp)) {
-            Text(session.start.toString(), style = CsType.heading, color = CsColors.Tinta)
-            Text(session.end.toString(), style = CsType.caption, color = CsColors.Tinta2)
+        Column(Modifier.width(76.dp)) {
+            Text(session.start.asUserClock(), style = CsType.heading, color = CsColors.Tinta)
+            Text(session.end.asUserClock(), style = CsType.caption, color = CsColors.Tinta2)
         }
         Column(Modifier.weight(1f)) {
             Text(session.courseName, style = CsType.bodyStrong, color = CsColors.Tinta)
@@ -366,7 +372,6 @@ fun CsSkyPlan(
     now: LocalTime? = null,
     modifier: Modifier = Modifier,
 ) {
-    val formatter = DateTimeFormatter.ofPattern("HH:mm")
     val bands = listOf(
         SkyBand("Bangun", plan.wakeAt.toLocalTime(), CsColors.Malam, Color.White, "", true),
         SkyBand("Mulai siap", plan.prepStartAt.toLocalTime(), CsColors.Malam2, Color.White, "${plan.prepMinutes} mnt persiapan", false),
@@ -375,7 +380,7 @@ fun CsSkyPlan(
         SkyBand("Kelas", plan.classAt.toLocalTime(), CsColors.Terang, CsColors.Tinta, plan.firstClass.courseName, false),
     )
     Column(modifier = modifier.fillMaxWidth().clip(CsShape.band)) {
-        bands.forEachIndexed { index, band ->
+        bands.forEach { band ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -384,10 +389,10 @@ fun CsSkyPlan(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    band.time.format(formatter),
+                    band.time.asUserClock(),
                     style = if (band.lead) CsType.timeBandLead else CsType.timeBand,
                     color = band.textColor,
-                    modifier = Modifier.width(112.dp),
+                    modifier = Modifier.width(126.dp),
                 )
                 Text(
                     band.label,
@@ -411,7 +416,7 @@ fun CsSkyPlan(
             Box(Modifier.width(16.dp).height(2.dp).background(CsColors.Pagi))
             Surface(color = CsColors.Pagi, shape = CsShape.chip) {
                 Text(
-                    "sekarang ${now.format(formatter)}",
+                    "sekarang ${now.asUserClock()}",
                     style = CsType.caption,
                     color = CsColors.Tinta,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -419,6 +424,90 @@ fun CsSkyPlan(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CsTimePickerField(
+    label: String,
+    time: LocalTime,
+    onTimeSelected: (LocalTime) -> Unit,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier) {
+        Text(label, style = CsType.caption, color = CsColors.Tinta2)
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CsShape.button)
+                .background(Color.White)
+                .border(
+                    1.dp,
+                    if (error != null) CsColors.Telat else MaterialTheme.colorScheme.outline,
+                    CsShape.button,
+                )
+                .clickable { showDialog = true }
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(time.asUserClock(), style = CsType.bodyStrong, color = CsColors.Tinta)
+            Icon(Icons.Rounded.AccessTime, contentDescription = label, tint = CsColors.Subuh)
+        }
+        if (error != null) {
+            Text(error, style = CsType.caption, color = CsColors.Telat, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+
+    if (showDialog) {
+        CsTimePickerDialog(
+            title = label,
+            initialTime = time,
+            onDismiss = { showDialog = false },
+            onConfirm = { picked ->
+                onTimeSelected(picked)
+                showDialog = false
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CsTimePickerDialog(
+    title: String,
+    initialTime: LocalTime,
+    onDismiss: () -> Unit,
+    onConfirm: (LocalTime) -> Unit,
+) {
+    val is24Hour = LocalUse24HourFormat.current
+    val pickerState = rememberTimePickerState(
+        initialHour = initialTime.hour,
+        initialMinute = initialTime.minute,
+        is24Hour = is24Hour,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = CsType.title) },
+        text = {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TimePicker(state = pickerState)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(LocalTime.of(pickerState.hour, pickerState.minute)) }) {
+                Text("Pilih")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+    )
 }
 
 private data class SkyBand(

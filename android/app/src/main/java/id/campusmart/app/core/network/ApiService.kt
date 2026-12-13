@@ -6,10 +6,13 @@ import id.campusmart.app.core.network.dto.ClassSessionRequest
 import id.campusmart.app.core.network.dto.ClassSessionResponse
 import id.campusmart.app.core.network.dto.CommuteOptionDto
 import id.campusmart.app.core.network.dto.CommuteOptionRequest
+import id.campusmart.app.core.network.dto.CreateMorningHabitRequest
 import id.campusmart.app.core.network.dto.DataResponse
 import id.campusmart.app.core.network.dto.DeleteAccountRequest
 import id.campusmart.app.core.network.dto.GoogleLoginData
 import id.campusmart.app.core.network.dto.GoogleLoginRequest
+import id.campusmart.app.core.network.dto.MorningHabitDto
+import id.campusmart.app.core.network.dto.MorningHabitsDashboardDto
 import id.campusmart.app.core.network.dto.OnboardingRequest
 import id.campusmart.app.core.network.dto.PlaceDto
 import id.campusmart.app.core.network.dto.PlaceRequest
@@ -22,8 +25,13 @@ import id.campusmart.app.core.network.dto.TrialBatchRequest
 import id.campusmart.app.core.network.dto.TrialBatchResult
 import id.campusmart.app.core.network.dto.TrialDto
 import id.campusmart.app.core.network.dto.TrialStatusRequest
+import id.campusmart.app.core.network.dto.UniversityCampusDto
+import id.campusmart.app.core.network.dto.UniversityDetailDto
+import id.campusmart.app.core.network.dto.UniversitySearchResponse
 import id.campusmart.app.core.network.dto.UpdateProfileRequest
 import id.campusmart.app.core.network.dto.UserDto
+import id.campusmart.app.core.network.dto.WakeupFeedbackDto
+import id.campusmart.app.core.network.dto.WakeupFeedbackRequest
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -119,6 +127,42 @@ interface ApiService {
 
     @DELETE("api/skip-dates/{date}")
     suspend fun deleteSkipDate(@Path("date") date: String): Response<Unit>
+
+    @GET("api/universities")
+    suspend fun searchUniversities(
+        @Query("q") q: String? = null,
+        @Query("province") province: String? = null,
+        @Query("type") type: String? = null,
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1,
+    ): Response<UniversitySearchResponse>
+
+    @GET("api/universities/{id}")
+    suspend fun universityDetail(@Path("id") id: Long): Response<DataResponse<UniversityDetailDto>>
+
+    @GET("api/universities/{id}/campuses")
+    suspend fun universityCampuses(@Path("id") id: Long): Response<DataResponse<List<UniversityCampusDto>>>
+
+    @GET("api/habits")
+    suspend fun morningHabits(@Query("date") date: String? = null): Response<DataResponse<MorningHabitsDashboardDto>>
+
+    @POST("api/habits")
+    suspend fun createMorningHabit(@Body body: CreateMorningHabitRequest): Response<DataResponse<MorningHabitDto>>
+
+    @DELETE("api/habits/{id}")
+    suspend fun deleteMorningHabit(@Path("id") id: Long): Response<Unit>
+
+    @PUT("api/habits/{id}/check/{date}")
+    suspend fun checkMorningHabit(@Path("id") id: Long, @Path("date") date: String): Response<Unit>
+
+    @DELETE("api/habits/{id}/check/{date}")
+    suspend fun uncheckMorningHabit(@Path("id") id: Long, @Path("date") date: String): Response<Unit>
+
+    @PUT("api/wakeup-feedbacks/{date}")
+    suspend fun putWakeupFeedback(
+        @Path("date") date: String,
+        @Body body: WakeupFeedbackRequest,
+    ): Response<DataResponse<WakeupFeedbackDto>>
 
     @GET("api/bootstrap")
     suspend fun bootstrap(): Response<DataResponse<BootstrapDto>>

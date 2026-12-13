@@ -13,6 +13,7 @@ data class DataResponse<T>(val data: T)
 
 @Serializable
 data class ProfileDto(
+    val universityId: Long? = null,
     val university: String = "",
     val faculty: String? = null,
     val major: String? = null,
@@ -55,10 +56,24 @@ data class PlaceDto(
     val label: String,
     val address: String,
     val building: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val coordinateSource: String? = null,
+    val universityId: Long? = null,
+    val universityCampusId: Long? = null,
 )
 
 @Serializable
-data class PlaceRequest(val label: String, val address: String, val building: String? = null)
+data class PlaceRequest(
+    val label: String,
+    val address: String,
+    val building: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val coordinateSource: String? = null,
+    val universityId: Long? = null,
+    val universityCampusId: Long? = null,
+)
 
 @Serializable
 data class ClassSessionDto(
@@ -181,6 +196,7 @@ data class UpdateProfileRequest(
 @Serializable
 data class ProfileUpdateDto(
     val university: String,
+    val universityId: Long? = null,
     val faculty: String? = null,
     val major: String? = null,
     val semester: Int? = null,
@@ -208,4 +224,110 @@ data class BootstrapDto(
     val commuteOptions: List<CommuteOptionDto> = emptyList(),
     val trials: List<TrialDto> = emptyList(),
     val skipDates: List<String> = emptyList(),
+)
+
+@Serializable
+data class PaginationMetaDto(
+    val currentPage: Int = 1,
+    val perPage: Int = 20,
+    val total: Int = 0,
+    val lastPage: Int = 1,
+)
+
+@Serializable
+data class UniversityDto(
+    val id: Long,
+    val npsn: String? = null,
+    val name: String,
+    val institutionType: String? = null,
+    val institutionGroup: String? = null,
+    val province: String? = null,
+    val regency: String? = null,
+    val accreditationStatus: String? = null,
+)
+
+@Serializable
+data class UniversityCampusDto(
+    val id: Long,
+    val name: String,
+    val address: String? = null,
+    val province: String? = null,
+    val regency: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val coordinateSource: String? = null,
+    val isPrimary: Boolean = false,
+    val verifiedAt: String? = null,
+)
+
+@Serializable
+data class UniversityDetailDto(
+    val id: Long,
+    val npsn: String? = null,
+    val name: String,
+    val institutionType: String? = null,
+    val institutionGroup: String? = null,
+    val province: String? = null,
+    val regency: String? = null,
+    val accreditationStatus: String? = null,
+    val campuses: List<UniversityCampusDto> = emptyList(),
+)
+
+@Serializable
+data class UniversitySearchResponse(
+    val data: List<UniversityDto> = emptyList(),
+    val meta: PaginationMetaDto = PaginationMetaDto(),
+)
+
+@Serializable
+data class MorningHabitDto(
+    val id: Long,
+    val title: String,
+    val sortOrder: Int = 1,
+    val isActive: Boolean = true,
+    val completedToday: Boolean = false,
+)
+
+@Serializable
+data class HabitDayStatDto(
+    val date: String,
+    val completed: Int = 0,
+    val total: Int = 0,
+)
+
+@Serializable
+data class HabitStatsDto(
+    val currentStreak: Int = 0,
+    val bestStreak: Int = 0,
+    val weeklyCompletionRate: Int = 0,
+    val weeklyDays: List<HabitDayStatDto> = emptyList(),
+)
+
+@Serializable
+data class WakeupFeedbackDto(
+    val id: Long? = null,
+    val feedbackDate: String,
+    val plannedWakeAt: String,
+    val actualWakeAt: String,
+    val delayMinutes: Int,
+    val note: String? = null,
+)
+
+@Serializable
+data class MorningHabitsDashboardDto(
+    val date: String,
+    val habits: List<MorningHabitDto> = emptyList(),
+    val stats: HabitStatsDto = HabitStatsDto(),
+    val todayWakeupFeedback: WakeupFeedbackDto? = null,
+    val recentWakeupFeedbacks: List<WakeupFeedbackDto> = emptyList(),
+)
+
+@Serializable
+data class CreateMorningHabitRequest(val title: String)
+
+@Serializable
+data class WakeupFeedbackRequest(
+    val plannedWakeAt: String,
+    val actualWakeAt: String,
+    val note: String? = null,
 )

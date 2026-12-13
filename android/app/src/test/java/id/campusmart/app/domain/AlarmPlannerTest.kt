@@ -62,4 +62,24 @@ class AlarmPlannerTest {
         assertEquals(6, reminder.triggerAt.hour)
         assertEquals(15, reminder.triggerAt.minute)
     }
+
+    @Test
+    fun `skipping tomorrow in user timezone shifts alarm to following class day`() {
+        val sunday = monday.minusDays(1)
+        val tomorrowMonday = WakeupFeedbackFormatter.tomorrowInZone(zone, today = sunday)
+        assertEquals(monday, tomorrowMonday)
+
+        val tuesdayClass = classSession.copy(id = 2, day = DayOfWeek.TUESDAY)
+        val calc = PlanCalculator(
+            classes = listOf(classSession, tuesdayClass),
+            activities = emptyList(),
+            commute = id.campusmart.app.domain.model.Estimate(25, id.campusmart.app.domain.model.EstimateSource.MANUAL, 0),
+            settings = id.campusmart.app.domain.model.Settings(10, 0, 5),
+            skipDates = setOf(tomorrowMonday),
+        )
+        val upcoming = calc.nextPlans(LocalDateTime.of(sunday, LocalTime.of(20, 0)), 7)
+        val specs = AlarmPlanner.next(upcoming, AlarmSettings(), ZonedDateTime.of(sunday, LocalTime.of(20, 0), zone), zone)
+        val wake = specs.first { it.type == AlarmType.WAKE }
+        assertEquals(monday.plusDays(1), wake.planDate)
+    }
 }

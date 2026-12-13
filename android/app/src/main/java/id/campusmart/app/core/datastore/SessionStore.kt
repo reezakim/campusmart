@@ -22,9 +22,16 @@ class SessionStore(context: Context) {
     var onboardingStepCache: String = "profile"
         private set
 
+    @Volatile
+    var timeFormatCache: id.campusmart.app.core.TimeFormatMode = id.campusmart.app.core.TimeFormatMode.SYSTEM
+        private set
+
     val token: Flow<String?> = dataStore.data.map { it[KEY_TOKEN] }
     val onboardingStep: Flow<String> = dataStore.data.map { it[KEY_ONBOARDING] ?: "profile" }
     val name: Flow<String?> = dataStore.data.map { it[KEY_NAME] }
+    val timeFormat: Flow<id.campusmart.app.core.TimeFormatMode> = dataStore.data.map {
+        id.campusmart.app.core.TimeFormatMode.fromStorage(it[KEY_TIME_FORMAT])
+    }
 
     init {
         runBlocking { load() }
@@ -34,6 +41,7 @@ class SessionStore(context: Context) {
         val prefs = dataStore.data.first()
         tokenCache = prefs[KEY_TOKEN]
         onboardingStepCache = prefs[KEY_ONBOARDING] ?: "profile"
+        timeFormatCache = id.campusmart.app.core.TimeFormatMode.fromStorage(prefs[KEY_TIME_FORMAT])
     }
 
     suspend fun saveSession(token: String, userId: Long, name: String, onboardingStep: String) {
@@ -52,8 +60,17 @@ class SessionStore(context: Context) {
         onboardingStepCache = step
     }
 
+    suspend fun updateTimeFormat(mode: id.campusmart.app.core.TimeFormatMode) {
+        dataStore.edit { it[KEY_TIME_FORMAT] = mode.storageValue }
+        timeFormatCache = mode
+    }
+
     suspend fun clear() {
-        dataStore.edit { it.clear() }
+        dataStore.edit { prefs ->
+            val keepFormat = prefs[KEY_TIME_FORMAT]
+            prefs.clear()
+            if (keepFormat != null) prefs[KEY_TIME_FORMAT] = keepFormat
+        }
         tokenCache = null
         onboardingStepCache = "profile"
     }
@@ -63,5 +80,6 @@ class SessionStore(context: Context) {
         val KEY_USER_ID = stringPreferencesKey("user_id")
         val KEY_NAME = stringPreferencesKey("name")
         val KEY_ONBOARDING = stringPreferencesKey("onboarding_step")
+        val KEY_TIME_FORMAT = stringPreferencesKey("time_format")
     }
 }

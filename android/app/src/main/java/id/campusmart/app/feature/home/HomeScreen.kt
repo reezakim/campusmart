@@ -2,6 +2,8 @@ package id.campusmart.app.feature.home
 
 import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -40,8 +43,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.campusmart.app.CampuSmartApp
-import id.campusmart.app.core.asClock
+import id.campusmart.app.core.asUserClock
 import id.campusmart.app.core.designsystem.CsColors
+import id.campusmart.app.core.designsystem.CsShape
 import id.campusmart.app.core.designsystem.CsSpacing
 import id.campusmart.app.core.designsystem.CsTheme
 import id.campusmart.app.core.designsystem.CsType
@@ -52,6 +56,8 @@ import id.campusmart.app.core.designsystem.components.CsInsightCard
 import id.campusmart.app.core.designsystem.components.CsPrimaryButton
 import id.campusmart.app.core.designsystem.components.CsSecondaryButton
 import id.campusmart.app.core.designsystem.components.CsSkyPlan
+import id.campusmart.app.core.designsystem.components.CsTimePickerDialog
+import id.campusmart.app.domain.WakeupFeedbackFormatter
 import id.campusmart.app.domain.model.DayPlan
 import id.campusmart.app.domain.model.Estimate
 import id.campusmart.app.domain.model.EstimateSource
@@ -79,6 +85,7 @@ fun HomeRoute(
             routineRepository = container.routineRepository,
             commuteRepository = container.commuteRepository,
             settingsRepository = container.settingsRepository,
+            habitRepository = container.habitRepository,
             userFlow = container.dao.observeUser(),
             dao = container.dao,
         )
@@ -107,6 +114,7 @@ fun HomeRoute(
         onAddClass = onOpenSchedule,
         onAlarmHelp = onOpenAlarmHelp,
         onToggleSkipTomorrow = vm::toggleSkipTomorrow,
+        onRecordWakeupFeedback = { time -> vm.recordWakeupFeedback(time) },
         onRefresh = vm::refresh,
         onMessageShown = vm::messageShown,
     )
@@ -122,11 +130,13 @@ fun HomeScreen(
     onAddClass: () -> Unit,
     onAlarmHelp: () -> Unit,
     onToggleSkipTomorrow: () -> Unit,
+    onRecordWakeupFeedback: (LocalTime) -> Unit = {},
     onRefresh: () -> Unit,
     onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbar = remember { SnackbarHostState() }
+    var showWakeupPicker by remember { mutableStateOf(false) }
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbar.showSnackbar(it)
@@ -169,10 +179,10 @@ fun HomeScreen(
                 item {
                     Text(
                         if (todayPlan != null) {
-                            "Kelas pertama ${todayPlan.firstClass.courseName} pukul ${todayPlan.classAt.toLocalTime().asClock()}. " +
-                                "Berangkat ${todayPlan.departAt.toLocalTime().asClock()}."
+                            "Kelas pertama ${todayPlan.firstClass.courseName} pukul ${todayPlan.classAt.toLocalTime().asUserClock()}. " +
+                                "Berangkat ${todayPlan.departAt.toLocalTime().asUserClock()}."
                         } else {
-                            "Hari ini bebas kelas. Rencana berikutnya ${plan.firstClass.courseName} pukul ${plan.classAt.toLocalTime().asClock()}."
+                            "Hari ini bebas kelas. Rencana berikutnya ${plan.firstClass.courseName} pukul ${plan.classAt.toLocalTime().asUserClock()}."
                         },
                         style = CsType.body,
                         color = CsColors.Tinta2,
@@ -217,7 +227,51 @@ fun HomeScreen(
                             Text("Lewati alarm besok", style = CsType.bodyStrong, color = CsColors.Tinta)
                             Text("Kalau besok libur atau tidak masuk.", style = CsType.caption, color = CsColors.Tinta2)
                         }
-                        Switch(checked = state.skipTomorrow, onCheckedChange = { onToggleSkipTomorrow() })
+                        Switch(
+                            checked = state.skipTomorrow,
+                            enabled = !state.skipTomorrowBusy,
+                            onCheckedChange = { onToggleSkipTomorrow() },
+                        )
+                    }
+                }
+
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White, CsShape.card)
+                            .border(1.dp, CsColors.Garis, CsShape.card)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Kebiasaan pagi & bangun", style = CsType.bodyStrong, color = CsColors.Tinta)
+                                Text(
+                                    if (state.habitTotalToday > 0) {
+                                        "${state.habitCompletedToday}/${state.habitTotalToday} kebiasaan selesai · Streak ${state.habitStreak} hari"
+                                    } else {
+                                        "Catat jam bangun aktualmu hari ini."
+                                    },
+                                    style = CsType.caption,
+                                    color = CsColors.Tinta2,
+                                )
+                            }
+                            androidx.compose.material3.TextButton(onClick = { showWakeupPicker = true }) {
+                                Text(
+                                    if (state.todayWakeupFeedback == null) "Catat bangun" else "Ubah",
+                                    style = CsType.caption,
+                                    color = CsColors.Subuh,
+                                )
+                            }
+                        }
+                        state.todayWakeupFeedback?.let { fb ->
+                            Text(
+                                "Feedback bangun hari ini: ${WakeupFeedbackFormatter.formatDelta(fb.delayMinutes)}",
+                                style = CsType.caption,
+                                color = if (fb.delayMinutes <= 0) CsColors.Tepat else CsColors.Uji,
+                            )
+                        }
                     }
                 }
 
@@ -232,6 +286,7 @@ fun HomeScreen(
                         color = CsColors.Subuh,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable(onClick = onAlarmHelp)
                             .padding(top = 4.dp)
                             .background(CsColors.Kertas, RoundedCornerShape(8.dp))
                             .padding(12.dp),
@@ -247,6 +302,18 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showWakeupPicker) {
+        CsTimePickerDialog(
+            title = "Jam berapa kamu benar-benar bangun?",
+            initialTime = state.todayPlan?.wakeAt?.toLocalTime() ?: LocalTime.now(),
+            onDismiss = { showWakeupPicker = false },
+            onConfirm = { picked ->
+                onRecordWakeupFeedback(picked)
+                showWakeupPicker = false
+            },
+        )
     }
 }
 

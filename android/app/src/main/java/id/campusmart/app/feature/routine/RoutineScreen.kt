@@ -20,7 +20,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -62,7 +64,10 @@ import id.campusmart.app.core.designsystem.components.CsAccuracyChip
 import id.campusmart.app.core.designsystem.components.CsMinuteStepper
 import id.campusmart.app.core.designsystem.components.CsModeToggle
 import id.campusmart.app.core.designsystem.components.CsPrimaryButton
+import id.campusmart.app.core.designsystem.components.CsTimePickerField
 import id.campusmart.app.core.designsystem.components.CsTrialDots
+import id.campusmart.app.core.network.dto.MorningHabitDto
+import id.campusmart.app.domain.WakeupFeedbackFormatter
 import id.campusmart.app.domain.model.CommuteOption
 import id.campusmart.app.domain.model.Estimate
 import id.campusmart.app.domain.model.EstimateSource
@@ -71,6 +76,7 @@ import id.campusmart.app.domain.model.RoutineActivity
 import id.campusmart.app.domain.model.Settings
 import id.campusmart.app.domain.model.Trial
 import java.time.Duration
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -89,7 +95,14 @@ fun RoutineRoute(onOpenMorningTrial: () -> Unit) {
     val app = LocalContext.current.applicationContext as CampuSmartApp
     val c = app.container
     val vm: RoutineViewModel = viewModel {
-        RoutineViewModel(c.routineRepository, c.commuteRepository, c.settingsRepository, c.trialRepository)
+        RoutineViewModel(
+            c.routineRepository,
+            c.commuteRepository,
+            c.settingsRepository,
+            c.trialRepository,
+            c.habitRepository,
+            c.profileRepository,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -109,6 +122,10 @@ fun RoutineRoute(onOpenMorningTrial: () -> Unit) {
         onCloseHistory = vm::closeHistory,
         onDiscardTrial = vm::discardTrial,
         onDeleteTrial = vm::deleteTrial,
+        onToggleHabit = vm::toggleHabit,
+        onAddHabit = vm::addHabit,
+        onDeleteHabit = vm::deleteHabit,
+        onSaveWakeupFeedback = vm::saveWakeupFeedback,
         onMessageShown = vm::messageShown,
         onOpenMorningTrial = onOpenMorningTrial,
     )
@@ -131,13 +148,23 @@ fun RoutineScreen(
     onCloseHistory: () -> Unit,
     onDiscardTrial: (Trial) -> Unit,
     onDeleteTrial: (Trial) -> Unit,
+    onToggleHabit: (MorningHabitDto, Boolean) -> Unit = { _, _ -> },
+    onAddHabit: (String) -> Unit = {},
+    onDeleteHabit: (MorningHabitDto) -> Unit = {},
+    onSaveWakeupFeedback: (LocalTime, LocalTime, String) -> Unit = { _, _, _ -> },
     onMessageShown: () -> Unit,
     onOpenMorningTrial: () -> Unit,
 ) {
     val snackbar = remember { SnackbarHostState() }
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Persiapan alarm, 1 = Kebiasaan pagi
     var showAdd by remember { mutableStateOf(false) }
+    var showAddHabit by remember { mutableStateOf(false) }
+    var newHabitTitle by remember { mutableStateOf("") }
     var showCommute by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<RoutineActivity?>(null) }
+    var plannedWake by remember { mutableStateOf(LocalTime.of(5, 30)) }
+    var actualWake by remember { mutableStateOf(LocalTime.now()) }
+    var wakeNote by remember { mutableStateOf("") }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -154,12 +181,18 @@ fun RoutineScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
                     .background(CsColors.Subuh)
-                    .clickable { showAdd = true }
+                    .clickable {
+                        if (selectedTab == 0) showAdd = true else showAddHabit = true
+                    }
                     .padding(horizontal = 18.dp, vertical = 14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Tambah aktivitas", tint = Color.White)
-                    Text("Tambah aktivitas", style = CsType.bodyStrong, color = Color.White)
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
+                    Text(
+                        if (selectedTab == 0) "Tambah aktivitas" else "Tambah kebiasaan",
+                        style = CsType.bodyStrong,
+                        color = Color.White,
+                    )
                 }
             }
         },
@@ -174,66 +207,283 @@ fun RoutineScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(CsSpacing.m),
         ) {
-            item { Text("Rutinitas", style = CsType.title, color = CsColors.Tinta) }
+            item { Text("Rutinitas & Kebiasaan", style = CsType.title, color = CsColors.Tinta) }
 
             item {
-                CsPrimaryButton("Mulai uji pagi", onOpenMorningTrial)
-            }
-
-            item { SectionTitle("Aktivitas pagi") }
-            items(state.activities, key = { it.activity.key }) { row ->
-                ActivityCard(
-                    row = row,
-                    onSetMode = { onSetMode(row.activity, it) },
-                    onSetMinutes = { onSetMinutes(row.activity, it) },
-                    onToggleEnabled = { onToggleEnabled(row.activity, it) },
-                    onHistory = {
-                        onOpenHistory(row.activity.label, "activity", row.activity.key)
-                    },
-                    onDelete = { deleteTarget = row.activity },
-                )
-            }
-
-            item { SectionTitle("Perjalanan") }
-            items(state.commutes, key = { "commute-${it.option.transport}" }) { row ->
-                CommuteCardRow(
-                    row = row,
-                    onSetPrimary = { onSetPrimary(row.option) },
-                    onSetMode = { trial -> onUpdateCommute(row.option, if (trial) "trial" else "manual", null) },
-                    onSetMinutes = { onUpdateCommute(row.option, null, it) },
-                    onHistory = { onOpenHistory(transportLabel(row.option.transport), "commute", row.option.transport) },
-                    onDelete = { onDeleteCommute(row.option) },
-                )
-            }
-            item {
-                TextButton(onClick = { showCommute = true }) {
-                    Text("Tambah moda perjalanan", style = CsType.bodyStrong, color = CsColors.Subuh)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        label = { Text("Persiapan alarm", style = CsType.caption) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilterChip(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        label = { Text("Kebiasaan pagi", style = CsType.caption) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
-            item { SectionTitle("Buffer") }
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(CsShape.card)
-                        .background(Color.White)
-                        .border(1.dp, CsColors.Garis, CsShape.card)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    BufferRow("Datang lebih awal", state.settings.arriveEarly) {
-                        onUpdateSettings(it, null, null)
+            if (selectedTab == 0) {
+                item {
+                    Text(
+                        "Durasi di tab ini dipakai menghitung jam bangun dan alarm otomatis.",
+                        style = CsType.caption,
+                        color = CsColors.Tinta2,
+                    )
+                }
+
+                item {
+                    CsPrimaryButton("Mulai uji pagi", onOpenMorningTrial)
+                }
+
+                item { SectionTitle("Aktivitas persiapan pagi") }
+                items(state.activities, key = { it.activity.key }) { row ->
+                    ActivityCard(
+                        row = row,
+                        onSetMode = { onSetMode(row.activity, it) },
+                        onSetMinutes = { onSetMinutes(row.activity, it) },
+                        onToggleEnabled = { onToggleEnabled(row.activity, it) },
+                        onHistory = {
+                            onOpenHistory(row.activity.label, "activity", row.activity.key)
+                        },
+                        onDelete = { deleteTarget = row.activity },
+                    )
+                }
+
+                item { SectionTitle("Perjalanan") }
+                items(state.commutes, key = { "commute-${it.option.transport}" }) { row ->
+                    CommuteCardRow(
+                        row = row,
+                        onSetPrimary = { onSetPrimary(row.option) },
+                        onSetMode = { trial -> onUpdateCommute(row.option, if (trial) "trial" else "manual", null) },
+                        onSetMinutes = { onUpdateCommute(row.option, null, it) },
+                        onHistory = { onOpenHistory(transportLabel(row.option.transport), "commute", row.option.transport) },
+                        onDelete = { onDeleteCommute(row.option) },
+                    )
+                }
+                item {
+                    TextButton(onClick = { showCommute = true }) {
+                        Text("Tambah moda perjalanan", style = CsType.bodyStrong, color = CsColors.Subuh)
                     }
-                    BufferRow("Cadangan macet", state.settings.trafficBuffer) {
-                        onUpdateSettings(null, it, null)
+                }
+
+                item { SectionTitle("Buffer") }
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CsShape.card)
+                            .background(Color.White)
+                            .border(1.dp, CsColors.Garis, CsShape.card)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        BufferRow("Datang lebih awal", state.settings.arriveEarly) {
+                            onUpdateSettings(it, null, null)
+                        }
+                        BufferRow("Cadangan macet", state.settings.trafficBuffer) {
+                            onUpdateSettings(null, it, null)
+                        }
+                        BufferRow("Jeda bangun", state.settings.wakeGrace) {
+                            onUpdateSettings(null, null, it)
+                        }
                     }
-                    BufferRow("Jeda bangun", state.settings.wakeGrace) {
-                        onUpdateSettings(null, null, it)
+                }
+            } else {
+                item {
+                    Text(
+                        "Kebiasaan harian ini terpisah dari perhitungan jam bangun dan tidak mengubah jadwal alarm.",
+                        style = CsType.caption,
+                        color = CsColors.Tinta2,
+                    )
+                }
+
+                // Weekly stats & streak card
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CsShape.card)
+                            .background(Color.White)
+                            .border(1.dp, CsColors.Garis, CsShape.card)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Streak aktif", style = CsType.caption, color = CsColors.Tinta2)
+                                Text("${state.habitStats.currentStreak} hari", style = CsType.heading, color = CsColors.Subuh)
+                            }
+                            Column {
+                                Text("Streak terbaik", style = CsType.caption, color = CsColors.Tinta2)
+                                Text("${state.habitStats.bestStreak} hari", style = CsType.heading, color = CsColors.Tinta)
+                            }
+                            Column {
+                                Text("7 hari terakhir", style = CsType.caption, color = CsColors.Tinta2)
+                                Text("${state.habitStats.weeklyCompletionRate}%", style = CsType.heading, color = CsColors.Tepat)
+                            }
+                        }
+
+                        if (state.habitStats.weeklyDays.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                state.habitStats.weeklyDays.forEach { day ->
+                                    val ratio = if (day.total > 0) day.completed.toFloat() / day.total.toFloat() else 0f
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(26.dp)
+                                                .height(26.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    when {
+                                                        ratio >= 1f -> CsColors.Tepat
+                                                        ratio > 0f -> CsColors.Pagi
+                                                        else -> CsColors.Garis
+                                                    },
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                "${day.completed}",
+                                                style = CsType.caption,
+                                                color = if (ratio >= 1f) Color.White else CsColors.Tinta,
+                                            )
+                                        }
+                                        Text(day.date.takeLast(2), style = CsType.caption, color = CsColors.Tinta2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { SectionTitle("Checklist pagi hari ini") }
+                items(state.habits, key = { "habit-${it.id}" }) { habit ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CsShape.card)
+                            .background(Color.White)
+                            .border(1.dp, CsColors.Garis, CsShape.card)
+                            .clickable { onToggleHabit(habit, !habit.completedToday) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = habit.completedToday,
+                            onCheckedChange = { checked -> onToggleHabit(habit, checked) },
+                        )
+                        Text(
+                            habit.title,
+                            style = CsType.body,
+                            color = if (habit.completedToday) CsColors.Tinta2 else CsColors.Tinta,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { onDeleteHabit(habit) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus kebiasaan", tint = CsColors.Tinta2)
+                        }
+                    }
+                }
+
+                item { SectionTitle("Wake-up Feedback") }
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CsShape.card)
+                            .background(Color.White)
+                            .border(1.dp, CsColors.Garis, CsShape.card)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "Catat perbandingan jam alarm dengan waktu kamu benar-benar bangun.",
+                            style = CsType.caption,
+                            color = CsColors.Tinta2,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CsTimePickerField(
+                                label = "Jam alarm",
+                                time = plannedWake,
+                                onTimeSelected = { plannedWake = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                            CsTimePickerField(
+                                label = "Bangun aktual",
+                                time = actualWake,
+                                onTimeSelected = { actualWake = it },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        OutlinedTextField(
+                            value = wakeNote,
+                            onValueChange = { wakeNote = it.take(160) },
+                            label = { Text("Catatan singkat (opsional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        CsPrimaryButton(
+                            text = "Simpan catatan bangun",
+                            onClick = {
+                                onSaveWakeupFeedback(plannedWake, actualWake, wakeNote)
+                                wakeNote = ""
+                            },
+                        )
+
+                        if (state.recentWakeupFeedbacks.isNotEmpty()) {
+                            HorizontalDivider(color = CsColors.Garis)
+                            Text("Riwayat 7 hari terakhir", style = CsType.bodyStrong, color = CsColors.Tinta)
+                            state.recentWakeupFeedbacks.forEach { fb ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(fb.feedbackDate, style = CsType.caption, color = CsColors.Tinta2)
+                                    Text(
+                                        WakeupFeedbackFormatter.formatDelta(fb.delayMinutes),
+                                        style = CsType.caption,
+                                        color = if (fb.delayMinutes <= 0) CsColors.Tepat else CsColors.Uji,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showAddHabit) {
+        AlertDialog(
+            onDismissRequest = { showAddHabit = false },
+            title = { Text("Tambah kebiasaan pagi", style = CsType.title) },
+            text = {
+                OutlinedTextField(
+                    value = newHabitTitle,
+                    onValueChange = { newHabitTitle = it.take(80) },
+                    label = { Text("Nama kebiasaan") },
+                    placeholder = { Text("Contoh: Minum air putih") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newHabitTitle.trim().isNotBlank()) {
+                            onAddHabit(newHabitTitle.trim())
+                            newHabitTitle = ""
+                            showAddHabit = false
+                        }
+                    },
+                ) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddHabit = false }) { Text("Batal") }
+            },
+        )
     }
 
     if (showAdd) {

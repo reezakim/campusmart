@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -54,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.campusmart.app.CampuSmartApp
-import id.campusmart.app.core.asClock
+import id.campusmart.app.core.ClockFormatter
 import id.campusmart.app.core.dayName
 import id.campusmart.app.core.designsystem.CsColors
 import id.campusmart.app.core.designsystem.CsShape
@@ -66,6 +67,7 @@ import id.campusmart.app.core.designsystem.components.CsEmptyState
 import id.campusmart.app.core.designsystem.components.CsModeToggle
 import id.campusmart.app.core.designsystem.components.CsPrimaryButton
 import id.campusmart.app.core.designsystem.components.CsSecondaryButton
+import id.campusmart.app.core.designsystem.components.CsTimePickerField
 import id.campusmart.app.data.ClassInput
 import id.campusmart.app.domain.model.ClassSession
 import java.time.DayOfWeek
@@ -82,7 +84,8 @@ fun ScheduleRoute() {
         state = state,
         onSelectDay = vm::selectDay,
         onSave = { input, close -> vm.save(input, close) },
-        onDelete = vm::delete,
+        onDelete = { id, onDeleted -> vm.delete(id, onDeleted) },
+        onClearDeleteError = vm::clearDeleteError,
         onMessageShown = vm::messageShown,
         onClearFieldErrors = vm::clearFieldErrors,
     )
@@ -93,7 +96,8 @@ fun ScheduleScreen(
     state: ScheduleUiState,
     onSelectDay: (DayOfWeek) -> Unit,
     onSave: (ClassInput, () -> Unit) -> Unit,
-    onDelete: (Long) -> Unit,
+    onDelete: (Long, () -> Unit) -> Unit,
+    onClearDeleteError: () -> Unit,
     onMessageShown: () -> Unit,
     onClearFieldErrors: () -> Unit,
 ) {
@@ -175,7 +179,10 @@ fun ScheduleScreen(
                                 },
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { deleteTarget = session }) {
+                                TextButton(onClick = {
+                                    onClearDeleteError()
+                                    deleteTarget = session
+                                }) {
                                     Text("Hapus", style = CsType.caption, color = CsColors.Telat)
                                 }
                             }
@@ -191,7 +198,8 @@ fun ScheduleScreen(
             initial = editing,
             defaultDay = state.selectedDay,
             fieldErrors = state.fieldErrors,
-            onDismiss = { showSheet = false },
+            saving = state.saving,
+            onDismiss = { if (!state.saving) showSheet = false },
             onSave = { input ->
                 onSave(input) { showSheet = false }
             },
@@ -199,17 +207,46 @@ fun ScheduleScreen(
     }
 
     deleteTarget?.let { target ->
+        val isDeleting = state.deletingClassId == target.id
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text("Hapus kelas?", style = CsType.title) },
-            text = { Text("${target.courseName} akan dihapus dari jadwal.", style = CsType.body) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(target.id)
+            onDismissRequest = {
+                if (!isDeleting) {
+                    onClearDeleteError()
                     deleteTarget = null
-                }) { Text("Hapus", color = CsColors.Telat) }
+                }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Batal") } },
+            title = { Text("Hapus kelas?", style = CsType.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${target.courseName} akan dihapus dari jadwal dan alarm diperbarui.", style = CsType.body)
+                    state.deleteError?.let { err ->
+                        Text(err, style = CsType.caption, color = CsColors.Telat)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(target.id) { deleteTarget = null }
+                    },
+                    enabled = !isDeleting,
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = CsColors.Telat)
+                    } else {
+                        Text("Hapus", color = CsColors.Telat)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        onClearDeleteError()
+                        deleteTarget = null
+                    },
+                    enabled = !isDeleting,
+                ) { Text("Batal") }
+            },
         )
     }
 }
@@ -269,15 +306,16 @@ fun ClassEditSheet(
     initial: ClassSession?,
     defaultDay: DayOfWeek,
     fieldErrors: Map<String, String>,
+    saving: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (ClassInput) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var course by remember { mutableStateOf(initial?.courseName.orEmpty()) }
     var day by remember { mutableStateOf(initial?.day ?: defaultDay) }
-    var start by remember { mutableStateOf(initial?.start?.asClock() ?: "07:00") }
+    var startTime by remember { mutableStateOf(initial?.start ?: LocalTime.of(7, 0)) }
     var useSks by remember { mutableStateOf(initial?.sks != null) }
-    var end by remember { mutableStateOf(initial?.end?.asClock() ?: "09:30") }
+    var endTime by remember { mutableStateOf(initial?.end ?: LocalTime.of(9, 30)) }
     var sks by remember { mutableStateOf(initial?.sks?.toString() ?: "3") }
     var room by remember { mutableStateOf(initial?.room.orEmpty()) }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -299,7 +337,7 @@ fun ClassEditSheet(
 
             OutlinedTextField(
                 value = course,
-                onValueChange = { course = it },
+                onValueChange = { course = it; localError = null },
                 label = { Text("Nama mata kuliah") },
                 isError = fieldErrors["course_name"] != null,
                 supportingText = fieldErrors["course_name"]?.let { { Text(it) } },
@@ -317,27 +355,44 @@ fun ClassEditSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = start,
-                    onValueChange = { start = it.take(5) },
-                    label = { Text("Jam mulai") },
-                    placeholder = { Text("07:00") },
-                    singleLine = true,
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                CsTimePickerField(
+                    label = "Jam mulai",
+                    time = startTime,
+                    onTimeSelected = { picked ->
+                        startTime = picked
+                        localError = null
+                        if (!useSks && !endTime.isAfter(picked)) {
+                            endTime = picked.plusMinutes(100)
+                        }
+                    },
+                    error = fieldErrors["start_time"],
                     modifier = Modifier.weight(1f),
-                    isError = fieldErrors["start_time"] != null,
-                    supportingText = fieldErrors["start_time"]?.let { { Text(it) } },
                 )
                 Column(Modifier.weight(1f)) {
                     Text("Akhir kelas", style = CsType.caption, color = CsColors.Tinta2)
-                    CsModeToggle(trial = useSks, onSelect = { useSks = it })
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = !useSks,
+                            onClick = { useSks = false },
+                            label = { Text("Jam", style = CsType.caption) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilterChip(
+                            selected = useSks,
+                            onClick = { useSks = true },
+                            label = { Text("SKS", style = CsType.caption) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
             if (useSks) {
                 OutlinedTextField(
                     value = sks,
-                    onValueChange = { sks = it.filter(Char::isDigit).take(1) },
+                    onValueChange = { sks = it.filter(Char::isDigit).take(1); localError = null },
                     label = { Text("SKS (1–6)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -345,15 +400,15 @@ fun ClassEditSheet(
                     isError = fieldErrors["sks"] != null,
                 )
             } else {
-                OutlinedTextField(
-                    value = end,
-                    onValueChange = { end = it.take(5) },
-                    label = { Text("Jam selesai") },
-                    placeholder = { Text("09:30") },
-                    singleLine = true,
+                CsTimePickerField(
+                    label = "Jam selesai",
+                    time = endTime,
+                    onTimeSelected = {
+                        endTime = it
+                        localError = null
+                    },
+                    error = fieldErrors["end_time"],
                     modifier = Modifier.fillMaxWidth(),
-                    isError = fieldErrors["end_time"] != null,
-                    supportingText = fieldErrors["end_time"]?.let { { Text(it) } },
                 )
             }
 
@@ -366,30 +421,29 @@ fun ClassEditSheet(
             )
 
             localError?.let { Text(it, style = CsType.caption, color = CsColors.Telat) }
-            fieldErrors["end_time"]?.let { Text(it, style = CsType.caption, color = CsColors.Telat) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CsSecondaryButton("Batal", onDismiss, modifier = Modifier.weight(1f))
+                CsSecondaryButton("Batal", onDismiss, enabled = !saving, modifier = Modifier.weight(1f))
                 CsPrimaryButton(
                     text = "Simpan kelas",
+                    loading = saving,
                     onClick = {
-                        val normalizedStart = normalizeClock(start)
-                        val normalizedEnd = normalizeClock(if (useSks) start else end)
+                        val sksVal = sks.toIntOrNull()
                         if (course.isBlank()) {
                             localError = "Nama mata kuliah wajib diisi."
-                        } else if (normalizedStart == null) {
-                            localError = "Format jam mulai harus HH:MM."
-                        } else if (!useSks && normalizedEnd == null) {
-                            localError = "Format jam selesai harus HH:MM."
+                        } else if (useSks && (sksVal == null || sksVal !in 1..6)) {
+                            localError = "SKS harus 1 sampai 6."
+                        } else if (!useSks && !endTime.isAfter(startTime)) {
+                            localError = "Jam selesai harus setelah jam mulai."
                         } else {
                             onSave(
                                 ClassInput(
                                     id = initial?.id,
                                     courseName = course.trim(),
                                     dayOfWeek = day.value,
-                                    startTime = normalizedStart,
-                                    endTime = if (useSks) null else normalizedEnd,
-                                    sks = if (useSks) sks.toIntOrNull() else null,
+                                    startTime = ClockFormatter.formatApi24(startTime),
+                                    endTime = if (useSks) null else ClockFormatter.formatApi24(endTime),
+                                    sks = if (useSks) sksVal else null,
                                     room = room.ifBlank { null },
                                 ),
                             )
@@ -402,15 +456,6 @@ fun ClassEditSheet(
     }
 }
 
-private fun normalizeClock(value: String): String? {
-    val parts = value.trim().split(":")
-    if (parts.size != 2) return null
-    val h = parts[0].toIntOrNull() ?: return null
-    val m = parts[1].toIntOrNull() ?: return null
-    if (h !in 0..23 || m !in 0..59) return null
-    return "%02d:%02d".format(h, m)
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun ScheduleEmptyPreview() {
@@ -419,7 +464,8 @@ private fun ScheduleEmptyPreview() {
             state = ScheduleUiState(isLoading = false, selectedDay = DayOfWeek.MONDAY),
             onSelectDay = {},
             onSave = { _, _ -> },
-            onDelete = {},
+            onDelete = { _, _ -> },
+            onClearDeleteError = {},
             onMessageShown = {},
             onClearFieldErrors = {},
         )
@@ -444,7 +490,8 @@ private fun ScheduleFilledPreview() {
             ),
             onSelectDay = {},
             onSave = { _, _ -> },
-            onDelete = {},
+            onDelete = { _, _ -> },
+            onClearDeleteError = {},
             onMessageShown = {},
             onClearFieldErrors = {},
         )

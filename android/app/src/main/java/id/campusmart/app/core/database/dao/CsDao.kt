@@ -8,12 +8,14 @@ import androidx.room.Transaction
 import id.campusmart.app.core.database.entity.ActiveTimerEntity
 import id.campusmart.app.core.database.entity.ClassSessionEntity
 import id.campusmart.app.core.database.entity.CommuteOptionEntity
+import id.campusmart.app.core.database.entity.MorningHabitEntity
 import id.campusmart.app.core.database.entity.PlaceEntity
 import id.campusmart.app.core.database.entity.RoutineActivityEntity
 import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.SkipDateEntity
 import id.campusmart.app.core.database.entity.TrialEntity
 import id.campusmart.app.core.database.entity.UserEntity
+import id.campusmart.app.core.database.entity.WakeupFeedbackEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -183,6 +185,36 @@ interface CsDao {
     @Query("DELETE FROM user")
     suspend fun clearUser()
 
+    @Query("SELECT * FROM morning_habits ORDER BY sortOrder, id")
+    fun observeMorningHabits(): Flow<List<MorningHabitEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMorningHabit(habit: MorningHabitEntity)
+
+    @Query("DELETE FROM morning_habits")
+    suspend fun clearMorningHabits()
+
+    @Transaction
+    suspend fun replaceMorningHabits(habits: List<MorningHabitEntity>) {
+        clearMorningHabits()
+        habits.forEach { upsertMorningHabit(it) }
+    }
+
+    @Query("SELECT * FROM wakeup_feedbacks ORDER BY feedbackDate DESC")
+    fun observeWakeupFeedbacks(): Flow<List<WakeupFeedbackEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWakeupFeedback(feedback: WakeupFeedbackEntity)
+
+    @Query("DELETE FROM wakeup_feedbacks")
+    suspend fun clearWakeupFeedbacks()
+
+    @Transaction
+    suspend fun replaceWakeupFeedbacks(items: List<WakeupFeedbackEntity>) {
+        clearWakeupFeedbacks()
+        items.forEach { upsertWakeupFeedback(it) }
+    }
+
     @Transaction
     suspend fun clearAll() {
         clearPlaces()
@@ -194,5 +226,7 @@ interface CsDao {
         clearSettings()
         clearUser()
         clearActiveTimer()
+        clearMorningHabits()
+        clearWakeupFeedbacks()
     }
 }

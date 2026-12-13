@@ -19,6 +19,9 @@ data class ScheduleUiState(
     val classes: List<ClassSession> = emptyList(),
     val dayClasses: List<ClassSession> = emptyList(),
     val firstClassId: Long? = null,
+    val saving: Boolean = false,
+    val deletingClassId: Long? = null,
+    val deleteError: String? = null,
     val message: String? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
 )
@@ -50,26 +53,58 @@ class ScheduleViewModel(private val repository: ScheduleRepository) : ViewModel(
     }
 
     fun save(input: ClassInput, onSaved: () -> Unit = {}) = viewModelScope.launch {
+        if (_state.value.saving) return@launch
+        _state.value = _state.value.copy(saving = true, fieldErrors = emptyMap())
         when (val result = repository.save(input)) {
             is ApiResult.Success -> {
                 _state.value = _state.value.copy(
+                    saving = false,
                     message = result.data.firstOrNull()?.message ?: "Kelas disimpan.",
                     fieldErrors = emptyMap(),
                 )
                 onSaved()
             }
 
-            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message, fieldErrors = result.fieldErrors)
-            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
+            is ApiResult.HttpError -> _state.value = _state.value.copy(
+                saving = false,
+                message = result.message,
+                fieldErrors = result.fieldErrors,
+            )
+
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(
+                saving = false,
+                message = "Tidak ada koneksi. Perubahan belum tersimpan.",
+            )
         }
     }
 
-    fun delete(id: Long) = viewModelScope.launch {
+    fun delete(id: Long, onDeleted: () -> Unit = {}) = viewModelScope.launch {
+        if (_state.value.deletingClassId != null) return@launch
+        _state.value = _state.value.copy(deletingClassId = id, deleteError = null)
         when (val result = repository.delete(id)) {
-            is ApiResult.Success -> _state.value = _state.value.copy(message = "Kelas dihapus.")
-            is ApiResult.HttpError -> _state.value = _state.value.copy(message = result.message)
-            is ApiResult.NetworkError -> _state.value = _state.value.copy(message = "Tidak ada koneksi. Perubahan belum tersimpan.")
+            is ApiResult.Success -> {
+                _state.value = _state.value.copy(
+                    deletingClassId = null,
+                    deleteError = null,
+                    message = "Kelas dihapus.",
+                )
+                onDeleted()
+            }
+
+            is ApiResult.HttpError -> _state.value = _state.value.copy(
+                deletingClassId = null,
+                deleteError = result.message,
+            )
+
+            is ApiResult.NetworkError -> _state.value = _state.value.copy(
+                deletingClassId = null,
+                deleteError = "Tidak ada koneksi. Kelas gagal dihapus.",
+            )
         }
+    }
+
+    fun clearDeleteError() {
+        _state.value = _state.value.copy(deleteError = null)
     }
 
     fun messageShown() {

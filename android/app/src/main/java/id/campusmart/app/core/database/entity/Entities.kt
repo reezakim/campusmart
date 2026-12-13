@@ -17,6 +17,7 @@ data class UserEntity(
     val faculty: String?,
     val major: String?,
     val semester: Int?,
+    val universityId: Long? = null,
 )
 
 @Entity(tableName = "places")
@@ -25,6 +26,11 @@ data class PlaceEntity(
     val label: String,
     val address: String,
     val building: String?,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val coordinateSource: String? = null,
+    val universityId: Long? = null,
+    val universityCampusId: Long? = null,
 )
 
 @Entity(tableName = "class_sessions")
@@ -93,4 +99,23 @@ data class ActiveTimerEntity(
     val subjectKey: String,
     val label: String,
     val startedAt: Long,
+)
+
+@Entity(tableName = "morning_habits")
+data class MorningHabitEntity(
+    @PrimaryKey val id: Long,
+    val title: String,
+    val sortOrder: Int,
+    val isActive: Boolean,
+    val completedToday: Boolean,
+    val snapshotDate: String,
+)
+
+@Entity(tableName = "wakeup_feedbacks")
+data class WakeupFeedbackEntity(
+    @PrimaryKey val feedbackDate: String,
+    val plannedWakeAt: String,
+    val actualWakeAt: String,
+    val delayMinutes: Int,
+    val note: String?,
 )

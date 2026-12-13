@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.campusmart.app.BuildConfig
 import id.campusmart.app.CampuSmartApp
+import id.campusmart.app.core.TimeFormatMode
 import id.campusmart.app.core.designsystem.CsColors
 import id.campusmart.app.core.designsystem.CsShape
 import id.campusmart.app.core.designsystem.CsSpacing
@@ -54,7 +55,15 @@ import id.campusmart.app.core.designsystem.components.CsBanner
 import id.campusmart.app.core.designsystem.components.CsMinuteStepper
 import id.campusmart.app.core.designsystem.components.CsPrimaryButton
 import id.campusmart.app.core.designsystem.components.CsSecondaryButton
+import id.campusmart.app.core.location.GeocodingProvider
+import id.campusmart.app.core.network.dto.UniversityCampusDto
+import id.campusmart.app.core.network.dto.UniversityDto
+import id.campusmart.app.data.UniversityRepository
 import id.campusmart.app.domain.model.Settings
+import id.campusmart.app.feature.location.MapLocationPickerDialog
+import id.campusmart.app.feature.location.PickedLocation
+import id.campusmart.app.feature.onboarding.LocationPinControl
+import id.campusmart.app.feature.university.UniversityPickerField
 
 private val timezones = listOf(
     "Asia/Jakarta" to "WIB",
@@ -67,13 +76,24 @@ fun SettingsRoute(onLoggedOut: () -> Unit, onAlarmHelp: () -> Unit) {
     val app = LocalContext.current.applicationContext as CampuSmartApp
     val c = app.container
     val vm: SettingsViewModel = viewModel {
-        SettingsViewModel(c.profileRepository, c.settingsRepository, c.authRepository)
+        SettingsViewModel(
+            c.profileRepository,
+            c.universityRepository,
+            c.settingsRepository,
+            c.authRepository,
+            c.sessionStore,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
     SettingsScreen(
         state = state,
+        universityRepository = c.universityRepository,
+        geocodingProvider = c.geocodingProvider,
         onUpdate = vm::update,
+        onSelectUniversity = vm::selectUniversity,
+        onSelectVerifiedCampus = vm::selectVerifiedCampus,
+        onSetTimeFormat = vm::setTimeFormat,
         onSaveProfile = vm::saveProfile,
         onSaveAddress = vm::saveAddress,
         onUpdateSettings = vm::updateSettings,
@@ -87,7 +107,12 @@ fun SettingsRoute(onLoggedOut: () -> Unit, onAlarmHelp: () -> Unit) {
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    universityRepository: UniversityRepository? = null,
+    geocodingProvider: GeocodingProvider? = null,
     onUpdate: ((SettingsUiState) -> SettingsUiState) -> Unit,
+    onSelectUniversity: (UniversityDto) -> Unit = {},
+    onSelectVerifiedCampus: (UniversityCampusDto) -> Unit = {},
+    onSetTimeFormat: (TimeFormatMode) -> Unit = {},
     onSaveProfile: () -> Unit,
     onSaveAddress: () -> Unit,
     onUpdateSettings: (Int?, Int?, Int?, Boolean?, Boolean?, Boolean?) -> Unit,
@@ -99,6 +124,7 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     var showDelete by remember { mutableStateOf(false) }
     var confirmText by remember { mutableStateOf("") }
+    var pickingKind by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -158,15 +184,35 @@ fun SettingsScreen(
                         supportingText = state.fieldErrors["nickname"]?.let { { Text(it) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
-                        value = state.university,
-                        onValueChange = { value -> onUpdate { it.copy(university = value.take(120)) } },
-                        label = { Text("Universitas") },
-                        singleLine = true,
-                        isError = state.fieldErrors["university"] != null,
-                        supportingText = state.fieldErrors["university"]?.let { { Text(it) } },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (universityRepository != null) {
+                        UniversityPickerField(
+                            universityName = state.university,
+                            universityId = state.universityId,
+                            manualMode = state.manualUniversityMode,
+                            error = state.fieldErrors["university"] ?: state.fieldErrors["profile.university"],
+                            repository = universityRepository,
+                            onSelectFromCatalog = onSelectUniversity,
+                            onManualModeChange = { manual ->
+                                onUpdate {
+                                    it.copy(
+                                        manualUniversityMode = manual,
+                                        universityId = if (manual) null else it.universityId,
+                                    )
+                                }
+                            },
+                            onManualNameChange = { value -> onUpdate { it.copy(university = value, universityId = null) } },
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = state.university,
+                            onValueChange = { value -> onUpdate { it.copy(university = value.take(180)) } },
+                            label = { Text("Universitas") },
+                            singleLine = true,
+                            isError = state.fieldErrors["university"] != null,
+                            supportingText = state.fieldErrors["university"]?.let { { Text(it) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = state.faculty,
@@ -203,29 +249,79 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    CsPrimaryButton("Simpan profil", onSaveProfile)
+                    CsPrimaryButton("Simpan profil", onSaveProfile, loading = state.savingProfile)
                 }
             }
 
-            item { SectionTitle("Alamat") }
+            item { SectionTitle("Format jam") }
+            item {
+                CardColumn {
+                    Text(
+                        "Atur tampilan jam di seluruh aplikasi. Penyimpanan jadwal tetap menggunakan format 24 jam.",
+                        style = CsType.caption,
+                        color = CsColors.Tinta2,
+                    )
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TimeFormatMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.timeFormat == mode,
+                                onClick = { onSetTimeFormat(mode) },
+                                label = { Text(mode.label, style = CsType.caption) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { SectionTitle("Alamat & Peta") }
             item {
                 CardColumn {
                     OutlinedTextField(
                         value = state.homeLabel,
                         onValueChange = { value -> onUpdate { it.copy(homeLabel = value.take(30)) } },
-                        label = { Text("Label rumah") },
+                        label = { Text("Label rumah / kos") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = state.homeAddress,
                         onValueChange = { value -> onUpdate { it.copy(homeAddress = value.take(255)) } },
-                        label = { Text("Alamat rumah") },
+                        label = { Text("Alamat rumah / kos") },
                         minLines = 2,
                         isError = state.fieldErrors["home_address"] != null,
                         supportingText = state.fieldErrors["home_address"]?.let { { Text(it) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    LocationPinControl(
+                        lat = state.homeLat,
+                        lng = state.homeLng,
+                        source = state.homeCoordinateSource,
+                        pickLabel = "Pilih titik rumah di peta",
+                        onPick = { pickingKind = "home" },
+                        onClear = { onUpdate { it.copy(homeLat = null, homeLng = null, homeCoordinateSource = null) } },
+                    )
+                    HorizontalDivider(color = CsColors.Garis)
+                    if (state.verifiedCampuses.isNotEmpty()) {
+                        Text("Kampus terverifikasi", style = CsType.caption, color = CsColors.Tinta2)
+                        state.verifiedCampuses.forEach { campus ->
+                            val selected = state.selectedCampusId == campus.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CsShape.card)
+                                    .background(if (selected) CsColors.TepatBg else CsColors.Kertas)
+                                    .clickable { onSelectVerifiedCampus(campus) }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(campus.name, style = CsType.bodyStrong, color = CsColors.Tinta)
+                                    campus.address?.let { Text(it, style = CsType.caption, color = CsColors.Tinta2) }
+                                }
+                                Text(if (selected) "Dipilih" else "Pilih", style = CsType.caption, color = CsColors.Subuh)
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = state.campusLabel,
                         onValueChange = { value -> onUpdate { it.copy(campusLabel = value.take(30)) } },
@@ -242,6 +338,23 @@ fun SettingsScreen(
                         supportingText = state.fieldErrors["campus_address"]?.let { { Text(it) } },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    LocationPinControl(
+                        lat = state.campusLat,
+                        lng = state.campusLng,
+                        source = state.campusCoordinateSource,
+                        pickLabel = "Pilih titik kampus di peta",
+                        onPick = { pickingKind = "campus" },
+                        onClear = {
+                            onUpdate {
+                                it.copy(
+                                    campusLat = null,
+                                    campusLng = null,
+                                    campusCoordinateSource = null,
+                                    selectedCampusId = null,
+                                )
+                            }
+                        },
+                    )
                     OutlinedTextField(
                         value = state.campusBuilding,
                         onValueChange = { value -> onUpdate { it.copy(campusBuilding = value.take(60)) } },
@@ -249,7 +362,7 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    CsPrimaryButton("Simpan alamat", onSaveAddress)
+                    CsPrimaryButton("Simpan alamat", onSaveAddress, loading = state.savingAddress)
                 }
             }
 
@@ -313,6 +426,49 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (pickingKind != null && geocodingProvider != null) {
+        val isHome = pickingKind == "home"
+        MapLocationPickerDialog(
+            title = if (isHome) "Pilih titik rumah / kos" else "Pilih titik kampus",
+            initialLat = if (isHome) state.homeLat else state.campusLat,
+            initialLng = if (isHome) state.homeLng else state.campusLng,
+            initialSource = if (isHome) state.homeCoordinateSource else state.campusCoordinateSource,
+            geocodingProvider = geocodingProvider,
+            onDismiss = { pickingKind = null },
+            onConfirm = { picked: PickedLocation ->
+                if (isHome) {
+                    onUpdate {
+                        it.copy(
+                            homeLat = picked.lat,
+                            homeLng = picked.lng,
+                            homeCoordinateSource = picked.coordinateSource,
+                            homeAddress = if (picked.suggestedAddress != null && it.homeAddress.isBlank()) {
+                                picked.suggestedAddress.take(255)
+                            } else {
+                                it.homeAddress
+                            },
+                        )
+                    }
+                } else {
+                    onUpdate {
+                        it.copy(
+                            campusLat = picked.lat,
+                            campusLng = picked.lng,
+                            campusCoordinateSource = picked.coordinateSource,
+                            selectedCampusId = null,
+                            campusAddress = if (picked.suggestedAddress != null && it.campusAddress.isBlank()) {
+                                picked.suggestedAddress.take(255)
+                            } else {
+                                it.campusAddress
+                            },
+                        )
+                    }
+                }
+                pickingKind = null
+            },
+        )
     }
 
     if (showDelete) {

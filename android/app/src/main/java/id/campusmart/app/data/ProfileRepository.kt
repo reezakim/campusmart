@@ -8,7 +8,6 @@ import id.campusmart.app.core.network.dto.PlaceRequest
 import id.campusmart.app.core.network.dto.ProfileUpdateDto
 import id.campusmart.app.core.network.dto.UpdateProfileRequest
 import id.campusmart.app.core.network.safeApiCall
-import kotlinx.coroutines.flow.Flow
 
 class ProfileRepository(
     private val api: ApiService,
@@ -30,16 +29,35 @@ class ProfileRepository(
         }
     }
 
+    suspend fun refreshPlaces(): ApiResult<Unit> {
+        return when (val result = safeApiCall { api.places() }) {
+            is ApiResult.Success -> {
+                result.data.data.forEach { dao.upsertPlace(it.toEntity()) }
+                ApiResult.Success(Unit)
+            }
+
+            is ApiResult.HttpError -> result
+            is ApiResult.NetworkError -> result
+        }
+    }
+
     suspend fun updateProfile(
         nickname: String?,
         timezone: String?,
         university: String?,
+        universityId: Long? = null,
         faculty: String?,
         major: String?,
         semester: Int?,
     ): ApiResult<Unit> {
-        val profile = if (university != null) {
-            ProfileUpdateDto(university, faculty, major, semester)
+        val profile = if (university != null || universityId != null) {
+            ProfileUpdateDto(
+                university = university.orEmpty(),
+                universityId = universityId,
+                faculty = faculty,
+                major = major,
+                semester = semester,
+            )
         } else {
             null
         }
@@ -70,8 +88,28 @@ class ProfileRepository(
         }
     }
 
-    suspend fun savePlace(kind: String, label: String, address: String, building: String?): ApiResult<Unit> {
-        return when (val result = safeApiCall { api.putPlace(kind, PlaceRequest(label, address, building)) }) {
+    suspend fun savePlace(
+        kind: String,
+        label: String,
+        address: String,
+        building: String?,
+        lat: Double? = null,
+        lng: Double? = null,
+        coordinateSource: String? = null,
+        universityId: Long? = null,
+        universityCampusId: Long? = null,
+    ): ApiResult<Unit> {
+        val body = PlaceRequest(
+            label = label,
+            address = address,
+            building = building,
+            lat = lat,
+            lng = lng,
+            coordinateSource = if (lat != null && lng != null) coordinateSource else null,
+            universityId = if (kind == "campus") universityId else null,
+            universityCampusId = if (kind == "campus") universityCampusId else null,
+        )
+        return when (val result = safeApiCall { api.putPlace(kind, body) }) {
             is ApiResult.Success -> {
                 dao.upsertPlace(result.data.data.toEntity())
                 ApiResult.Success(Unit)
