@@ -147,13 +147,22 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
   - Audit 2 XLSX resmi Kemdiktisaintek (`perguruan-tinggi.xlsx` 4.303 baris + `perguruan-tinggi-terakreditasi.xlsx` 3.568 baris); migrasi `universities` & `university_campuses`, model/factory, `SpreadsheetReader` (XLSX/CSV native PHP tanpa dependency baru), `UniversityCatalogImporter`, command `php artisan catalog:import-universities` (`--dry-run`, `--accreditation`), 10 Feature tests lulus, import live ke MariaDB idempotent (4.303 PT, 3.568 terakreditasi, 0 kampus fiktif).
 - [x] V2-UNI-02 University search API
   - `GET /api/universities` (paginated SQL search, normalisasi sama dengan importer, ranking deterministik exact NPSN → exact/prefix/partial nama → wilayah, filter `province`/`type`, `per_page` 1..50), `GET /api/universities/{university}`, `GET /api/universities/{university}/campuses` di bawah `auth:sanctum` + `throttle:120,1`; `UniversitySearchApiTest` (10 test) lulus; MariaDB utuh (4.303 PT, 3.568 terakreditasi, 0 kampus).
-- [ ] V2-UNI-03 Link profile ke katalog & Android search picker
-- [ ] V2-MAP-01 MapLibre & OpenFreeMap map surface
-- [ ] V2-MAP-02 Persist koordinat places end-to-end
-- [ ] V2-GEO-01 Adapter geocoding opsional Photon
-- [ ] V2-QA-01 Integration QA & dokumentasi
+- [x] V2-UNI-03 Link profile ke katalog & Android search picker
+  - `profiles.university_id` FK reversible + nama kanonik server-side; `UniversityRepository` + `UniversityPickerField` (autocomplete nama/NPSN, debounce, pagination, loading/empty/error, fallback manual) di Onboarding & Settings.
+- [x] V2-MAP-01 MapLibre & OpenFreeMap map surface
+  - MapLibre Native Android 11.13.5, `LocationConfig.MAP_STYLE_URL` terpusat (`https://tiles.openfreemap.org/styles/liberty`), atribusi OSM/OpenFreeMap permanen, lifecycle-safe `MapLocationPickerDialog`, fallback manual bila peta gagal.
+- [x] V2-MAP-02 Persist koordinat places end-to-end
+  - Backend `places` + `coordinate_source`/`university_id`/`university_campus_id` (validasi pasangan lat/lng, anti koordinat palsu); Room v2 non-destructive `MIGRATION_1_2` + `RoomMigrationTest`; picker lokasi dipakai ulang di Onboarding & Settings + `ACCESS_COARSE_LOCATION` just-in-time.
+- [x] V2-GEO-01 Adapter geocoding opsional Photon
+  - Interface `GeocodingProvider` + `PhotonGeocodingProvider` (explicit search & reverse, cache memori, throttle ≥1,1 dtk, tanpa log alamat, fallback manual); diuji dengan `MockWebServer` (`PhotonGeocodingProviderTest`).
+- [x] V2-TIME-01 Perbaikan Alarm Skip Besok, Hapus Kelas & Format Jam M3 TimePicker
+  - Fix `HomeViewModel.toggleSkipTomorrow()` (`plusDays(1)` sesuai timezone user) & timezone backend `SkipDateController`/`BootstrapController`; fix bug `safeApiCall()` 204 No Content; dialog hapus kelas menunggu konfirmasi server; `ClockFormatter` 24h/12h/sistem + Material 3 `TimePicker`.
+- [x] V2-HABIT-01 Morning Habit Tracker & Wake-up Feedback
+  - Tabel `morning_habits`, `morning_habit_logs`, `wakeup_feedbacks` & API terpisah dari `routine_activities`/`PlanCalculator`; UI checklist, streak, statistik 7 hari, dan Wake-up Feedback di `RoutineScreen` & ringkasan `HomeScreen`.
+- [x] V2-QA-01 Integration QA & dokumentasi
+  - Backend: 82 passed (502 assertions) + Pint 118 files PASS + MariaDB utuh (4.303 PT, 3.568 terakreditasi, 0 kampus fiktif); Android: 47 unit tests passed (0 failures) + `assembleDebug` + `lintDebug` lulus; dokumentasi diperbarui.
 
 ## Verifikasi terakhir
 
-- Backend: `php artisan test` → 74 passed (400 assertions, SQLite `:memory:`); `pint --test` → 107 files PASS; MariaDB `universities` = 4.303 (3.568 berakreditasi, 0 `university_campuses` fiktif).
-- Android: `testDebugUnitTest` lulus; `assembleDebug` sukses; `lintDebug` sukses (0 error, warning tersisa); `assembleRelease` sukses (signed, 2.4 MB).
+- Backend: `php artisan test` → 82 passed (502 assertions, SQLite `:memory:`); `pint --test` → 118 files PASS; MariaDB `universities` = 4.303 (3.568 berakreditasi, 0 `university_campuses` fiktif).
+- Android: `testDebugUnitTest` → 47 passed (0 failures: Room migration, Photon mock, UniversityRepository, TimeFormat/Wakeup, ScheduleDeletion 204 regression, AlarmPlanner, Mappers, Estimator, InsightEngine, PlanCalculator); `assembleDebug` sukses (`app-debug.apk`); `lintDebug` sukses (0 error).

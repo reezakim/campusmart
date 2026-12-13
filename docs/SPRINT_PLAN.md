@@ -315,4 +315,6 @@ Urutan eksekusi:
 - `V2-MAP-01` — Permukaan peta MapLibre Native Android + OpenFreeMap public style
 - `V2-MAP-02` — Persistensi koordinat `places` end-to-end (backend + Room non-destructive migration + picker)
 - `V2-GEO-01` — Adapter geocoding opsional Photon (explicit trigger, cache, throttle, fallback manual)
+- `V2-TIME-01` — Perbaikan Skip Alarm Besok (timezone user), konfirmasi hapus kelas server-first + fix HTTP 204, format jam 24/12/sistem terpusat + Material 3 Time Picker
+- `V2-HABIT-01` — Morning Habit Tracker (terpisah dari kalkulasi alarm), histori/streak/statistik mingguan, dan Wake-up Feedback
 - `V2-QA-01` — Integration QA dan pembaruan dokumentasi V2

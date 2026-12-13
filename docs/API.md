@@ -50,7 +50,7 @@ Hapus token saat ini. 204.
 ```
 
 ### `PATCH /api/me`
-Body (semua opsional): `nickname` (2–40), `timezone` (enum 3 nilai), `profile.university` (wajib jika profile dikirim, ≤120), `profile.faculty`, `profile.major`, `profile.semester` (1–14). → 200 UserResource.
+Body (semua opsional): `nickname` (2–40), `timezone` (enum 3 nilai), `profile.university_id` (opsional, FK `universities.id`; jika diisi server otomatis mengisi `profile.university` dari nama kanonik katalog), `profile.university` (wajib jika `university_id` tidak diisi, ≤180), `profile.faculty`, `profile.major`, `profile.semester` (1–14). → 200 UserResource (memuat `profile.university_id`).
 
 ### `PATCH /api/me/onboarding`
 `{ "step": "routine" }` — hanya boleh maju 1 langkah atau mundur; `done` hanya jika minimal 1 class_session ada. → 200 UserResource. Salah → 422.
@@ -65,9 +65,9 @@ Body `{ "confirm": "HAPUS" }`. Hapus user + semua data (cascade) + semua token. 
 
 ## Places
 
-### `GET /api/places` → `{ data: [ {id, kind, label, address, building} ] }`
+### `GET /api/places` → `{ data: [ {id, kind, label, address, building, lat, lng, coordinate_source, university_id, university_campus_id} ] }`
 ### `PUT /api/places/{kind}` (`kind` = `home`|`campus`, upsert)
-Body: `label` (1–40), `address` (5–255), `building` (opsional, ≤80). → 200 place.
+Body: `label` (1–40), `address` (5–255), `building` (opsional, ≤80), `lat` (`-90..90`, wajib berpasangan dengan `lng`), `lng` (`-180..180`, wajib berpasangan dengan `lat`), `coordinate_source` (`manual_pin`|`photon`|`gps`|`catalog_campus`|`osm`|`manual`), serta khusus `campus`: `university_id` (opsional, FK `universities`) dan `university_campus_id` (opsional, FK `university_campuses` yang harus cocok dengan `university_id`). → 200 place.
 
 ---
 
@@ -171,6 +171,22 @@ Mengembalikan field aman universitas ditambah `"campuses": [...]` (`[]` bila bel
 
 ### `GET /api/universities/{university}/campuses`
 Mengembalikan `{ "data": [ ... ] }` daftar kampus fisik terverifikasi milik universitas tersebut (`[]` bila kosong). 404 jika universitas tidak ditemukan.
+
+---
+
+## Morning Habits & Wake-up Feedback (V2, terpisah dari kalkulasi alarm)
+
+### `GET /api/habits?date=YYYY-MM-DD`
+Mengembalikan checklist kebiasaan pagi milik user (auto-seed 4 kebiasaan bawaan bila belum ada), statistik 7 hari (`current_streak`, `best_streak`, `weekly_completion_rate`, `weekly_days`), `today_wakeup_feedback`, dan `recent_wakeup_feedbacks` (7 terakhir).
+
+### `POST /api/habits` / `PATCH /api/habits/{id}` / `DELETE /api/habits/{id}`
+CRUD kebiasaan pagi milik user (maks 12 item; akses milik user lain → 404).
+
+### `PUT /api/habits/{id}/check/{date}` & `DELETE /api/habits/{id}/check/{date}`
+Idempotent menandai/membatalkan kebiasaan selesai pada tanggal `YYYY-MM-DD` → 204.
+
+### `GET /api/wakeup-feedbacks?limit=14` & `PUT /api/wakeup-feedbacks/{date}`
+Body PUT: `planned_wake_at` (ISO-8601), `actual_wake_at` (ISO-8601), `note` (opsional, ≤160). Server menghitung `delay_minutes` bertanda (`actual - planned`, batas ±720 menit). → 200 WakeupFeedbackResource.
 
 ## Halaman web publik (Blade, bukan API)
 - `GET /privacy` — kebijakan privasi (data apa yang disimpan, untuk apa, cara hapus).

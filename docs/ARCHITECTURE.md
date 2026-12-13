@@ -217,3 +217,17 @@ Input: data user + rencana 7 hari. Output: maks 3 insight, urut prioritas (angka
 - Rate limit: `/api/auth/google` 10/menit per IP; API lain 120/menit per user.
 - Semua query lewat relasi user (anti IDOR). Feature test wajib membuktikan user B tidak bisa membaca/mengubah data user A (404).
 - `APP_DEBUG=false` di produksi. Log tidak boleh berisi `id_token` atau Bearer token.
+
+---
+
+## 8. Ekstensi Arsitektur V2
+
+- **Katalog Universitas & Profil**: `universities` (master Kemdiktisaintek/PDDikti) dan `university_campuses` (hanya kampus fisik terverifikasi). `profiles.university_id` nullable FK (`nullOnDelete`) berdampingan dengan `profiles.university` sebagai snapshot kanonik/fallback manual.
+- **Lokasi & Peta Open-Source (Tanpa Google Billing)**:
+  - Render peta: MapLibre Native Android (`org.maplibre.gl:android-sdk:11.13.5`) dengan style terpusat di `LocationConfig.MAP_STYLE_URL` (`https://tiles.openfreemap.org/styles/liberty`) dan atribusi permanen OpenFreeMap/OpenMapTiles/OpenStreetMap.
+  - Geocoding opsional: interface `GeocodingProvider` + adapter `PhotonGeocodingProvider` (`https://photon.komoot.io`), dipicu eksplisit oleh user, dengan cache memori, throttle ≥1,1 dtk, tanpa logging alamat/koordinat, dan fallback manual penuh.
+  - Lokasi perangkat: `DeviceLocationHelper` memakai `LocationManager` bawaan Android dengan izin foreground `ACCESS_COARSE_LOCATION` just-in-time (tanpa background location / Play Services).
+  - Tabel `places` diperluas kolom nullable `coordinate_source`, `university_id`, `university_campus_id` (lokasi personal kampus terhubung ke universitas tanpa memalsukan `university_campuses`).
+- **Room Non-Destructive Migration**: `CsDatabase` naik ke versi 2 (`exportSchema = true`) dengan `MIGRATION_1_2` tanpa `fallbackToDestructiveMigration()`, menambahkan kolom baru `user`/`places` serta tabel cache `morning_habits` dan `wakeup_feedbacks`.
+- **Format Jam Terpusat**: `ClockFormatter` + `TimeFormatMode` (`SYSTEM`, `H24`, `H12`) di `SessionStore` DataStore & `LocalUse24HourFormat` CompositionLocal; input jam memakai Material 3 `TimePicker` dan selalu menyimpan/mengirim format 24 jam (`HH:mm`).
+- **Pemisahan Rutinitas Alarm vs Habit Tracker**: `routine_activities` tetap khusus untuk `PlanCalculator` & `AlarmScheduler`; `morning_habits`, `morning_habit_logs`, dan `wakeup_feedbacks` berdiri terpisah untuk checklist harian, streak, statistik mingguan, dan catatan selisih bangun.
