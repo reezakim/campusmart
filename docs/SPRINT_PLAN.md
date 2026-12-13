@@ -297,3 +297,22 @@ Prefix: **B** = backend (Laravel), **A** = Android, **D** = DevOps.
 
 ### A8-02 Uji akhir
 - **AC:** checklist `docs/DEPLOY.md §7` dijalankan di ≥2 HP (salah satunya Android 14+), hasil ditulis di PROGRESS.
+
+---
+
+## V2 — Katalog Universitas & Lokasi (Open-Source, Tanpa Google Billing)
+
+Rujukan spesifikasi dan backlog lengkap:
+- `docs/V2_LOCATION_AND_UNIVERSITY_SPEC.md`
+- `docs/V2_DATA_SOURCES.md`
+- `docs/V2_PROVIDER_DECISION.md`
+- `docs/V2_EXECUTION_BACKLOG.md`
+
+Urutan eksekusi:
+- `V2-UNI-01` — Audit dan siapkan katalog universitas resmi (schema `universities` & `university_campuses`, importer XLSX/CSV idempotent + `--dry-run`, Feature tests)
+- `V2-UNI-02` — University search API (`GET /api/universities`, `GET /api/universities/{university}/campuses`)
+- `V2-UNI-03` — Link profile ke katalog (`profiles.university_id`) & Android search picker + fallback manual
+- `V2-MAP-01` — Permukaan peta MapLibre Native Android + OpenFreeMap public style
+- `V2-MAP-02` — Persistensi koordinat `places` end-to-end (backend + Room non-destructive migration + picker)
+- `V2-GEO-01` — Adapter geocoding opsional Photon (explicit trigger, cache, throttle, fallback manual)
+- `V2-QA-01` — Integration QA dan pembaruan dokumentasi V2

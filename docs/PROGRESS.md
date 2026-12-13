@@ -142,7 +142,17 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 - [ ] A8-02 Uji akhir
   - Butuh ≥2 HP fisik (salah satunya Android 14+); belum tersedia di mesin ini.
 
+### V2 — Katalog Universitas & Lokasi
+- [x] V2-UNI-01 Audit dan siapkan katalog universitas resmi
+  - Audit 2 XLSX resmi Kemdiktisaintek (`perguruan-tinggi.xlsx` 4.303 baris + `perguruan-tinggi-terakreditasi.xlsx` 3.568 baris); migrasi `universities` & `university_campuses`, model/factory, `SpreadsheetReader` (XLSX/CSV native PHP tanpa dependency baru), `UniversityCatalogImporter`, command `php artisan catalog:import-universities` (`--dry-run`, `--accreditation`), 10 Feature tests lulus, import live ke MariaDB idempotent (4.303 PT, 3.568 terakreditasi, 0 kampus fiktif).
+- [ ] V2-UNI-02 University search API
+- [ ] V2-UNI-03 Link profile ke katalog & Android search picker
+- [ ] V2-MAP-01 MapLibre & OpenFreeMap map surface
+- [ ] V2-MAP-02 Persist koordinat places end-to-end
+- [ ] V2-GEO-01 Adapter geocoding opsional Photon
+- [ ] V2-QA-01 Integration QA & dokumentasi
+
 ## Verifikasi terakhir
 
-- Backend: `php artisan test` → 54 passed (221 assertions); `pint --test` → 87 files PASS.
+- Backend: `php artisan test` → 64 passed (297 assertions, SQLite `:memory:`); `pint --test` → 101 files PASS; MariaDB `universities` = 4.303 (3.568 berakreditasi, 0 `university_campuses` fiktif).
 - Android: `testDebugUnitTest` lulus; `assembleDebug` sukses; `lintDebug` sukses (0 error, warning tersisa); `assembleRelease` sukses (signed, 2.4 MB).

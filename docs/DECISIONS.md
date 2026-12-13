@@ -45,3 +45,8 @@ Alasan: menghindari migrasi manual yang belum dibutuhkan; antrean trial PENDING 
 Konteks: APK release harus bertanda tangan tetapi rahasia tidak boleh masuk git.
 Keputusan: keystore di `/home/pikat/.campusmart/campusmart-release.jks`, path/password dibaca dari `android/keystore.properties` yang gitignored; build tetap jalan tanpa file itu (unsigned).
 Alasan: memenuhi aturan "jangan commit rahasia" tanpa memblokir build di mesin lain.
+
+## 2026-12-13 V2-UNI-01 Reader XLSX/CSV native PHP, dataset mentah di luar git, dan SQLite force di PHPUnit
+Konteks: V2-UNI-01 membutuhkan import dataset resmi Kemdiktisaintek (`perguruan-tinggi.xlsx` 4.303 baris, `perguruan-tinggi-terakreditasi.xlsx` 3.568 baris) tanpa menambah dependency berat serta menjaga MariaDB dev tidak tertimpa saat test dijalankan di Docker.
+Keputusan: (1) Parser XLSX/CSV ditulis memakai ekstensi bawaan PHP (`ZipArchive` + `SimpleXML` + `fgetcsv`) tanpa package Composer baru; (2) file mentah `backend/database/seeders/data/*.xlsx` ditambahkan ke `.gitignore` agar tidak masuk git; (3) `DB_CONNECTION=sqlite` dan `DB_DATABASE=:memory:` (beserta `APP_ENV`, `CACHE_STORE`, `SESSION_DRIVER`) di `backend/phpunit.xml` diberi `<server ... force="true"/>` dan `<env ... force="true"/>` agar variabel `$_SERVER` dari container Docker tidak menimpa konfigurasi test SQLite.
+Alasan: menjaga stack tetap ringan sesuai AGENTS.md §4, mematuhi kebijakan data `V2_DATA_SOURCES.md §3.10`, dan mencegah `RefreshDatabase` menghapus data katalog di MariaDB saat menjalankan PHPUnit di container.

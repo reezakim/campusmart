@@ -30,7 +30,9 @@ class SkipDateController extends Controller
     {
         $this->validateDate($date);
 
-        $request->user()->skipDates()->firstOrCreate(['date' => $date]);
+        if (! $request->user()->skipDates()->whereDate('date', $date)->exists()) {
+            $request->user()->skipDates()->create(['date' => $date]);
+        }
 
         return response()->json(null, 204);
     }

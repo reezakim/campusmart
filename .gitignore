@@ -25,3 +25,4 @@ google-services.json
 .DS_Store
 *.log
 backups/
+backend/database/seeders/data/*.xlsx
