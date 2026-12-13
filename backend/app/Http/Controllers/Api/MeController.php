@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
+use App\Models\University;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,8 @@ class MeController extends Controller
             'nickname' => ['sometimes', 'required', 'string', 'min:2', 'max:40'],
             'timezone' => ['sometimes', 'required', Rule::in(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'])],
             'profile' => ['sometimes', 'array'],
-            'profile.university' => ['required_with:profile', 'string', 'max:120'],
+            'profile.university_id' => ['nullable', 'integer', 'exists:universities,id'],
+            'profile.university' => ['required_without:profile.university_id', 'nullable', 'string', 'max:180'],
             'profile.faculty' => ['nullable', 'string', 'max:120'],
             'profile.major' => ['nullable', 'string', 'max:120'],
             'profile.semester' => ['nullable', 'integer', 'between:1,14'],
@@ -34,8 +36,22 @@ class MeController extends Controller
 
         if (array_key_exists('profile', $data)) {
             $profile = $data['profile'];
+            $universityId = $profile['university_id'] ?? null;
+            $universityName = $profile['university'] ?? '';
+
+            if ($universityId !== null) {
+                $catalogUniversity = University::query()->findOrFail($universityId);
+                $universityName = $catalogUniversity->name;
+            } elseif (trim((string) $universityName) === '') {
+                return response()->json([
+                    'message' => 'Universitas wajib diisi.',
+                    'errors' => ['profile.university' => ['Universitas wajib diisi.']],
+                ], 422);
+            }
+
             $user->profile()->updateOrCreate([], [
-                'university' => $profile['university'],
+                'university_id' => $universityId,
+                'university' => trim((string) $universityName),
                 'faculty' => $profile['faculty'] ?? null,
                 'major' => $profile['major'] ?? null,
                 'semester' => $profile['semester'] ?? null,

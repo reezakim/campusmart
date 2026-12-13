@@ -15,7 +15,8 @@ class SkipDateController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        $from = isset($data['from']) ? Carbon::createFromFormat('Y-m-d', $data['from'])->startOfDay() : Carbon::today();
+        $timezone = $request->user()->timezone ?: 'Asia/Jakarta';
+        $from = isset($data['from']) ? Carbon::createFromFormat('Y-m-d', $data['from'], $timezone)->startOfDay() : Carbon::today($timezone);
 
         $dates = $request->user()->skipDates()
             ->whereDate('date', '>=', $from->toDateString())

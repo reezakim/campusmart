@@ -20,6 +20,7 @@ class UserResource extends JsonResource
             'timezone' => $this->timezone,
             'onboarding_step' => $this->onboarding_step,
             'profile' => $profile ? [
+                'university_id' => $profile->university_id,
                 'university' => $profile->university,
                 'faculty' => $profile->faculty,
                 'major' => $profile->major,

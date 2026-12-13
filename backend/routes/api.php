@@ -5,11 +5,13 @@ use App\Http\Controllers\Api\BootstrapController;
 use App\Http\Controllers\Api\ClassSessionController;
 use App\Http\Controllers\Api\CommuteOptionController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\MorningHabitController;
 use App\Http\Controllers\Api\PlaceController;
 use App\Http\Controllers\Api\RoutineActivityController;
 use App\Http\Controllers\Api\SkipDateController;
 use App\Http\Controllers\Api\TrialController;
 use App\Http\Controllers\Api\UniversityController;
+use App\Http\Controllers\Api\WakeupFeedbackController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/google', [AuthController::class, 'google'])->middleware('throttle:10,1');
@@ -52,6 +54,16 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::get('/universities', [UniversityController::class, 'index']);
     Route::get('/universities/{university}', [UniversityController::class, 'show'])->whereNumber('university');
     Route::get('/universities/{university}/campuses', [UniversityController::class, 'campuses'])->whereNumber('university');
+
+    Route::get('/habits', [MorningHabitController::class, 'index']);
+    Route::post('/habits', [MorningHabitController::class, 'store']);
+    Route::patch('/habits/{id}', [MorningHabitController::class, 'update'])->whereNumber('id');
+    Route::delete('/habits/{id}', [MorningHabitController::class, 'destroy'])->whereNumber('id');
+    Route::put('/habits/{id}/check/{date}', [MorningHabitController::class, 'check'])->whereNumber('id');
+    Route::delete('/habits/{id}/check/{date}', [MorningHabitController::class, 'uncheck'])->whereNumber('id');
+
+    Route::get('/wakeup-feedbacks', [WakeupFeedbackController::class, 'index']);
+    Route::put('/wakeup-feedbacks/{date}', [WakeupFeedbackController::class, 'upsert']);
 
     Route::get('/bootstrap', [BootstrapController::class, 'show']);
 });

@@ -64,4 +64,19 @@ class User extends Authenticatable
     {
         return $this->hasMany(SkipDate::class);
     }
+
+    public function morningHabits(): HasMany
+    {
+        return $this->hasMany(MorningHabit::class);
+    }
+
+    public function morningHabitLogs(): HasMany
+    {
+        return $this->hasMany(MorningHabitLog::class);
+    }
+
+    public function wakeupFeedbacks(): HasMany
+    {
+        return $this->hasMany(WakeupFeedback::class);
+    }
 }

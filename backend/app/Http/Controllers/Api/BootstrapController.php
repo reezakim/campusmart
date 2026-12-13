@@ -28,9 +28,10 @@ class BootstrapController extends Controller
             ->sortByDesc('ended_at')
             ->values();
 
+        $today = now($user->timezone ?: 'Asia/Jakarta');
         $skipDates = $user->skipDates()
-            ->whereDate('date', '>=', now()->toDateString())
-            ->whereDate('date', '<=', now()->addDays(60)->toDateString())
+            ->whereDate('date', '>=', $today->toDateString())
+            ->whereDate('date', '<=', $today->copy()->addDays(60)->toDateString())
             ->orderBy('date')
             ->pluck('date')
             ->map(fn ($date) => $date instanceof \DateTimeInterface ? $date->format('Y-m-d') : substr((string) $date, 0, 10))
