@@ -153,22 +153,22 @@ Rekomendasi: fase uji coba di kelas → sideload + akun limited distribution. Ka
 Layanan rute CampuSmart (`POST /api/routes/plan`) memakai **Valhalla** self-hosted yang hanya dapat diakses secara privat oleh container Laravel (tidak boleh diekspos ke publik dan tidak memakai endpoint demo publik).
 
 ### Spesifikasi minimal node routing
-- **Disk kosong:** minimal **20 GB** (untuk ekstrak `java-latest.osm.pbf`, tile Valhalla, dan ruang build/rebuild).
-- **RAM:** minimal **4–8 GB** (disarankan 8 GB agar proses build tile berjalan lancar).
+- **Disk kosong:** minimal **10–20 GB** (ekstrak regional Jawa Barat `west_java-latest.osm.pbf` ~331 MB + tile Valhalla ~1,5 GB; gunakan ≥20 GB untuk seluruh Pulau Jawa/Indonesia).
+- **RAM:** minimal **4 GB** (atau `3,8 GiB` + `2 GiB` swap untuk ekstrak Jawa Barat dengan `build_admins: "False"`).
 - **CPU:** ≥2 vCPU.
 
-> **Catatan kendala host saat ini:** VM development saat ini hanya memiliki `408 MB` ruang disk kosong (`31G / 33G`, 99% penuh) dan `3,8 GiB` RAM. Jangan jalankan `compose.valhalla.yaml` di VM ini sebelum kapasitas disk dinaikkan atau dipindahkan ke node routing privat terpisah. Tanpa Valhalla aktif, endpoint `/api/routes/plan` akan mengembalikan `503` secara aman dan alarm tetap memakai estimasi manual/uji seperti biasa.
-
-### Cara menyalakan Valhalla (pada server yang memenuhi syarat)
-1. Pastikan `backend/.env` menyetel `VALHALLA_BASE_URL=http://valhalla:8002` (jika satu stack Docker) atau URL jaringan privat internal node routing (`VALHALLA_REGION_LABEL="Jawa Barat / Pulau Jawa"`).
-2. Jalankan stack gabungan:
+### Cara menyalakan Valhalla
+1. Pastikan `backend/.env` menyetel `VALHALLA_BASE_URL=http://valhalla:8002` (jika satu stack Docker) atau URL jaringan privat internal node routing (`VALHALLA_REGION_LABEL="Jawa Barat"`).
+2. Jalankan stack gabungan (dan restart `web` agar Nginx mengambil IP internal baru container `app`):
    ```bash
-   docker compose -f compose.yaml -f compose.valhalla.yaml up -d
+   docker compose -f compose.yaml -f compose.valhalla.yaml up -d valhalla app
+   docker compose restart web
+   docker compose exec app php artisan config:clear
    ```
-   Compose memakai image terpin `ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`, menyimpan tile di volume persisten `valhalla-data`, dan mengunduh ekstrak regional `https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf` pada boot pertama.
-3. Pantau kesiapan & uji rute Bandung (`motor_scooter`):
+   Compose memakai image terpin `ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`, menyimpan tile di volume persisten `valhalla-data`, dan mengunduh ekstrak regional Jawa Barat `https://download.openstreetmap.fr/extracts/asia/indonesia/west_java-latest.osm.pbf` pada boot pertama (dapat di-override via `VALHALLA_TILE_URLS`).
+3. Pantau kesiapan & uji rute Bandung (`motor_scooter`) dari jaringan privat:
    ```bash
-   ./scripts/valhalla-health.sh
+   docker exec -i campusmart-valhalla-1 bash -s < scripts/valhalla-health.sh
    ```
 4. **Jadwal pembaruan data OSM:** jalankan rebuild tile regional berkala (bulanan atau per semester) pada jam sepi menggunakan volume staging agar downtime minimal. Jangan commit file `*.osm.pbf` atau `valhalla_tiles/` ke Git (sudah di-ignore di `.gitignore`).
 

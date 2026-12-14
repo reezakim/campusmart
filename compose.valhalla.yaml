@@ -14,12 +14,12 @@ services:
     expose:
       - "8002"
     environment:
-      # Regional extract covering Bandung / West Java (Java island).
-      # Do not claim nationwide coverage unless a full Indonesia extract is built.
-      tile_urls: ${VALHALLA_TILE_URLS:-https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf}
+      # Regional extract covering West Java (Bandung, Cimahi, Jatinangor, Depok, Bogor, Bekasi, etc.).
+      # Override VALHALLA_TILE_URLS for Java/Indonesia on larger nodes.
+      tile_urls: ${VALHALLA_TILE_URLS:-https://download.openstreetmap.fr/extracts/asia/indonesia/west_java-latest.osm.pbf}
       use_tiles_ignore_pbf: "True"
       build_elevation: "False"
-      build_admins: "True"
+      build_admins: "False"
       build_time_zones: "False"
       build_tar: "True"
       serve_tiles: "True"

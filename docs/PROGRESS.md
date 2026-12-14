@@ -165,8 +165,8 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 ### V2 Route — Rute, Navigasi Visual & ETA Pribadi
 - [x] V2-ROUTE-01 Peningkatan kualitas GPS Android
   - Tambah `ACCESS_FINE_LOCATION` berdampingan dengan `ACCESS_COARSE_LOCATION` (tanpa `ACCESS_BACKGROUND_LOCATION`), `LocationFix` bertipe + `LocationQualityEvaluator` (gerbang validitas/null-island/usia/akurasi/kecepatan tepercaya), `DeviceLocationHelper.fetchBestFix` & `observeNavigationFixes`; `LocationQualityEvaluatorTest` lulus.
-- [x] V2-ROUTE-02 Manifest Docker Valhalla self-hosted & guardrail resource
-  - Tambah `compose.valhalla.yaml` (image terpin `ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`, jaringan privat tanpa port publik, volume persisten `valhalla-data`, ekstrak `java-latest.osm.pbf`, healthcheck `/status`), `scripts/valhalla-health.sh`, dan aturan `.gitignore`. Kedua konfigurasi `docker compose config` valid. *(Catatan blocker host: VM ini hanya tersisa 408 MB disk kosong & 3,8 GiB RAM sehingga live container Valhalla belum dijalankan di VM ini; lihat bagian Blocker & `docs/DEPLOY.md §7`.)*
+- [x] V2-ROUTE-02 Manifest Docker Valhalla self-hosted & live tile Jawa Barat
+  - Tambah `compose.valhalla.yaml` (image terpin `ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`, jaringan privat tanpa port publik, volume persisten `valhalla-data`, ekstrak resmi Jawa Barat `west_java-latest.osm.pbf` ~331 MB, healthcheck `/status`) dan `scripts/valhalla-health.sh`. Container `campusmart-valhalla-1` berjalan `healthy` (73 tile, `1.515.969` node, `3.663.216` directed edge, disk kosong sisa `13 GB`) dan terverifikasi untuk rute nyata Bandung (ITB Dago → UIN SGD Cibiru) pada seluruh 4 moda (`motorcycle`/`motor_scooter` 3 rute 16,7 km 25 mnt, `car`/`auto` 16,4 km 18 mnt, `bicycle` 3 rute 17,1 km, `walking`/`pedestrian` 3 rute 14,6 km).
 - [x] V2-ROUTE-03 Gateway routing backend (`POST /api/routes/plan`)
   - Tambah `config/services.php` (`valhalla`), `ValhallaClient`, `RoutePlanningService`, `RouteFingerprint`, `RouteController` (`auth:sanctum`, `throttle:30,1`), mapping `motorcycle → motor_scooter`, `car → auto`, `bicycle → bicycle`, `walking → pedestrian` tanpa fallback diam-diam motor→mobil, penanganan 503 aman & nol log koordinat; `RoutePlanningAndTripTest` lulus.
 - [x] V2-ROUTE-04 Menu Rute Android & preview rute di MapLibre
@@ -180,11 +180,8 @@ Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 - [x] V2-ROUTE-08 Verifikasi end-to-end & pembaruan dokumentasi
   - Backend: 89 passed (592 assertions) + Pint 130 files PASS + Compose config valid + MariaDB utuh; Android: 60 passed (13 suites, 0 failures) + `assembleDebug` + `lintDebug` lulus; dokumentasi diperbarui.
 
-## Blocker (infrastruktur host)
-
-- **Live Valhalla tile build di VM saat ini**: disk root `/` tersisa `408 MB` (`31G / 33G`, 99% penuh) dan RAM `3,8 GiB`. Menarik image Valhalla + mengunduh/membangun `java-latest.osm.pbf` pada VM ini akan menghabiskan disk dan mengganggu MariaDB/Docker. Konfigurasi `compose.valhalla.yaml`, `scripts/valhalla-health.sh`, dan gateway Laravel sudah tervalidasi; jalankan live Valhalla + uji rute Bandung pada node routing privat dengan ≥20 GB disk kosong dan 4–8 GB RAM (lihat `docs/DEPLOY.md §7`).
-
 ## Verifikasi terakhir
 
+- Valhalla Live (`campusmart-valhalla-1`, jaringan privat `8002/tcp` tanpa ekspos publik): `healthy` (v3.5.1, ekstrak Jawa Barat 73 tile, `1.515.969` node, `3.663.216` edge); `scripts/valhalla-health.sh` PASS; live `RoutePlanningService::planForUser` (ITB Dago → UIN Cibiru) PASS untuk seluruh 4 moda (`motorcycle` 3 rute, `car` 1 rute, `bicycle` 3 rute, `walking` 3 rute); `https://campusmart.nekahost.com/up` → `200`, guest `POST /api/routes/plan` → `401`.
 - Backend: `docker compose exec -T app php artisan test` → **89 passed (592 assertions, SQLite `:memory:`)**; `./vendor/bin/pint --test` → **130 files PASS**; `docker compose -f compose.yaml -f compose.valhalla.yaml config` & `docker compose -f compose.valhalla.yaml config` → **VALID**; MariaDB `universities` = **4.303** (**3.568** berakreditasi, **0** `university_campuses` fiktif, tabel `route_trips` & kolom `user_settings.route_history_opt_in` aktif).
 - Android: `./gradlew testDebugUnitTest` → **60 passed (13 suites, 0 failures**: Room migration v1→v2 & v2→v3, LocationQualityEvaluator, Polyline6 & NavigationEngine, RouteCommuteResolver, Photon mock, UniversityRepository, TimeFormat/Wakeup, ScheduleDeletion 204 regression, AlarmPlanner, Mappers, Estimator, InsightEngine, PlanCalculator); `./gradlew assembleDebug` → **BUILD SUCCESSFUL** (`app-debug.apk`); `./gradlew lintDebug` → **BUILD SUCCESSFUL** (0 error).
