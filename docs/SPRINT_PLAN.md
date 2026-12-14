@@ -339,3 +339,16 @@ Urutan eksekusi:
 - `V2-ROUTE-06` — Riwayat perjalanan opt-in (`route_trips`) & estimator ETA pribadi (median + P80, minimal 5 sampel, hapus satu/semua)
 - `V2-ROUTE-07` — Integrasi estimasi rute ke `PlanCalculator`/`AlarmScheduler` (`RouteCommuteResolver`, TTL expiry, fallback manual/uji tanpa double buffer)
 - `V2-ROUTE-08` — Verifikasi end-to-end (PHPUnit, Pint, Docker Compose, Android unit test + Room v3 migration + build + lint) & pembaruan dokumentasi
+
+---
+
+## Web Platform (Laravel Rust + Vue 3 + Inertia) & Android Performance
+
+Rujukan spesifikasi lengkap:
+- `docs/WEB_RUST_ARCHITECTURE.md`, `docs/WEB_FEATURE_PARITY.md`, `docs/WEB_AUTH_API_BRIDGE.md`, `docs/WEB_EXECUTION_BACKLOG.md`
+- `docs/ANDROID_PERFORMANCE_AUDIT.md`, `docs/ANDROID_PERFORMANCE_EXECUTION.md`
+
+Workstream:
+- `AUTH-EMAIL` — Autentikasi Email/Password (`POST /api/auth/register`, `POST /api/auth/login`) berdampingan dengan Google Sign-In di PHP API, Android, dan Web Rust
+- `AND-PERF-00..07` — Optimasi performa Android (hilangkan `SessionStore.runBlocking`, `HomeViewModel` `combine`+`Dispatchers.Default`, hardening lifecycle MapLibre, ticker kondisional `TrialViewModel`, Compose list keys, build Release R8 & checklist benchmark fisik Infinix Note 12 2023)
+- `WEB-RUST-001..005` — Aplikasi web `web-rust/` (Laravel Rust 0.3.0 + Inertia + Vue 3 + TypeScript + Tailwind + MapLibre GL JS), BFF session terenkripsi tanpa ekspos token Sanctum, feature parity penuh + golden fixtures planner, unified Nginx gateway (`campusmart.reezakim.my.id`), dan script 1-klik deploy produksi (`scripts/deploy-prod.sh`)

@@ -28,3 +28,11 @@ Indeks dokumentasi resmi proyek **CampuSmart** (v1, v2 Lokasi & Katalog Universi
 - [V2_ROUTE_NAVIGATION_SPEC.md](V2_ROUTE_NAVIGATION_SPEC.md) — spesifikasi GPS presisi, gateway routing, UI peta rute, navigasi turn-by-turn, dan ETA pribadi.
 - [V2_ROUTING_PROVIDER_DECISION.md](V2_ROUTING_PROVIDER_DECISION.md) — pemilihan Valhalla self-hosted (`motor_scooter`) dan guardrail privasi/operasional.
 - [V2_ROUTE_EXECUTION_BACKLOG.md](V2_ROUTE_EXECUTION_BACKLOG.md) — backlog implementasi & acceptance criteria `V2-ROUTE-01` s.d. `V2-ROUTE-08`.
+
+### Web Platform (Laravel Rust + Vue 3 + Inertia) & Optimasi Android
+- [WEB_RUST_ARCHITECTURE.md](WEB_RUST_ARCHITECTURE.md) — arsitektur Laravel Rust BFF, boundary PHP canonical API, keamanan, dan Docker.
+- [WEB_FEATURE_PARITY.md](WEB_FEATURE_PARITY.md) — matriks kesetaraan fitur Web vs Android dan batasan browser.
+- [WEB_AUTH_API_BRIDGE.md](WEB_AUTH_API_BRIDGE.md) — desain autentikasi (Email/Password + Google GIS), server-side session, dan API bridge.
+- [WEB_EXECUTION_BACKLOG.md](WEB_EXECUTION_BACKLOG.md) — backlog eksekusi `WEB-RUST` end-to-end.
+- [ANDROID_PERFORMANCE_AUDIT.md](ANDROID_PERFORMANCE_AUDIT.md) — audit statis performa Android (Infinix Note 12 2023).
+- [ANDROID_PERFORMANCE_EXECUTION.md](ANDROID_PERFORMANCE_EXECUTION.md) — backlog optimasi performa Android (`AND-PERF-00` s.d. `AND-PERF-07`).

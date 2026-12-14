@@ -65,3 +65,23 @@ Alasan: data user yang sudah terpasang di HP tidak hilang saat update aplikasi, 
 Konteks: V2 Route membutuhkan routing motor/mobil/sepeda/jalan kaki gratis tanpa Google Directions API, GPS presisi dengan gerbang akurasi, navigasi turn-by-turn, dan cache estimasi rute untuk alarm pada VM berkapasitas `3,8 GiB` RAM + `2 GiB` swap.
 Keputusan: memakai **Valhalla** (`ghcr.io/gis-ops/docker-valhalla/valhalla:3.5.1`) dengan profil `motor_scooter` untuk `motorcycle` (tanpa fallback diam-diam ke `auto`) di belakang gateway privat Laravel (`POST /api/routes/plan`), memakai ekstrak resmi **Jawa Barat** (`https://download.openstreetmap.fr/extracts/asia/indonesia/west_java-latest.osm.pbf`, ~331 MB, `build_admins: "False"`, dapat di-override via `VALHALLA_TILE_URLS`) pada `compose.valhalla.yaml`; memakai platform Android `LocationManager` dengan izin foreground `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION` just-in-time dan gerbang kualitas `LocationQualityEvaluator`; serta menaikkan Room `CsDatabase` ke versi 3 lewat `MIGRATION_2_3` non-destruktif (`settings.routeHistoryOptIn` dan `route_estimates`), menjaga `route_trips` terpisah dari `duration_trials`.
 Alasan: nol biaya billing pihak ketiga, privasi terjaga (tanpa background location & tanpa jejak GPS mentah), dan ekstrak Jawa Barat memungkinkan Valhalla berjalan live secara stabil di host `3,8 GiB` RAM (`73` tile, `1,51 juta` node, `3,66 juta` directed edge, sisa disk `13 GB`).
+
+## 2026-12-14 WEB-RUST-001 / AND-PERF / AUTH-EMAIL — Laravel Rust Web BFF (Vue 3 + Inertia), Auth Email/Password, dan Optimasi Android
+Konteks:
+1. Pengguna menyetujui penambahan platform **Web** dengan *feature parity* penuh terhadap Android pada domain terpadu `https://campusmart.reezakim.my.id`, sekaligus menambahkan autentikasi **Email + Password** (register & login) berdampingan dengan Google Sign-In agar akses tidak bergantung pada satu penyedia login saja.
+2. Pengguna melaporkan aplikasi Android terasa berat pada **Infinix Note 12 2023** (Helio G99, 60 Hz); audit statis menemukan `SessionStore.runBlocking` pada startup, `HomeViewModel` recompute berulang di Main, lifecycle MapLibre, dan idle ticker `TrialViewModel`.
+
+Opsi yang dipertimbangkan:
+- Menulis ulang API bisnis di Rust vs menjadikan Laravel Rust sebagai Web + BFF yang memanggil Laravel PHP 13 API canonical.
+- Menyimpan token Sanctum di browser (`localStorage`) vs menyimpannya hanya di server-side session persisten Rust dengan cookie `HttpOnly`.
+
+Keputusan:
+1. **Laravel Rust (`laravel-rust` 0.3.0, Rust 1.99+/1.100.1) di `web-rust/`** sebagai Web Server + BFF dengan **Inertia + Vue 3 + TypeScript + Tailwind CSS + MapLibre GL JS**. Laravel PHP 13 + MariaDB 11.4 tetap satu-satunya **canonical owner** data bisnis; Rust dilarang melakukan CRUD langsung ke tabel domain atau menduplikasi tabel bisnis.
+2. **Keamanan Session & Auth:** Sanctum bearer token disimpan hanya di server-side persistent session store terisolasi milik `web-rust` (`database-sqlite` khusus infra web, terpisah dari migrasi PHP MariaDB); browser hanya menerima opaque `HttpOnly` cookie + proteksi CSRF.
+3. **Auth Email/Password:** menambahkan kolom nullable `users.password` (dan membuat `users.google_sub` nullable via migrasi reversible) serta endpoint `POST /api/auth/register` dan `POST /api/auth/login` (`throttle:10,1`) di Laravel PHP, dipakai bersama oleh Android dan Web Rust.
+4. **Batas Kemampuan Browser:** website menyajikan Alarm Planner + notifikasi browser *best-effort* serta navigasi aktif selama tab terbuka; Android tetap satu-satunya platform untuk exact alarm (`AlarmManager.setAlarmClock`) dan foreground location service persisten.
+5. **Optimasi Performa Android (`AND-PERF-01..07`):** menghilangkan `runBlocking` pada `SessionStore`, menggabung stream + kalkulasi off-main (`Dispatchers.Default`) di `HomeViewModel`, hardening lifecycle MapLibre, menghentikan idle ticker `TrialViewModel`, dan menambah stable list keys di Compose.
+
+Konsekuensi & Rollback:
+- Framework `laravel-rust` masih beta (`0.3.0`), sehingga `Cargo.lock` dan `package-lock.json` dikunci dan di-commit.
+- Rollback aman: `web-rust/` terisolasi dalam folder & container Docker terpisah tanpa mengubah/menghapus `backend/`, `android/`, atau skema MariaDB existing; Nginx dapat langsung mengembalikan routing ke PHP-only kapan saja.

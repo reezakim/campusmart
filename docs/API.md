@@ -23,12 +23,20 @@ Request:
 ```json
 { "id_token": "eyJ...", "device_name": "Pixel 7" }
 ```
-Proses: verifikasi token (ARCHITECTURE §7) → cek `ALLOWED_EMAIL_DOMAINS` (kalau diisi) → cari user by `google_sub`; kalau tidak ada buat user + `profiles` kosong + `user_settings` default + 3 `routine_activities` bawaan + `commute_options` motorcycle (primary, 30 mnt) → update `last_login_at`, `name`, `avatar_url` → buat token Sanctum `android:<device_name>`.
+Proses: verifikasi token (ARCHITECTURE §7) → cek `ALLOWED_EMAIL_DOMAINS` (kalau diisi) → cari user by `google_sub` (atau tautkan ke user dengan `email` sama bila sudah mendaftar lewat email/password); kalau tidak ada buat user + `profiles` kosong + `user_settings` default + 3 `routine_activities` bawaan + `commute_options` motorcycle (primary, 30 mnt) → update `last_login_at`, `name`, `avatar_url` → buat token Sanctum.
 
 Response 200:
 ```json
 { "data": { "token": "1|abc...", "is_new_user": true, "user": { /* UserResource */ } } }
 ```
+
+### `POST /api/auth/register` — publik, rate limit 10/menit/IP
+Request: `{ "name": "Dina", "email": "dina@example.com", "password": "...", "password_confirmation": "...", "device_name": "CampusMart Web" }`.
+Validasi Bahasa Indonesia (`name` 2–80, `email` unik, `password` min 8 & konfirmasi cocok), patuh pada `ALLOWED_EMAIL_DOMAINS` (403 jika di luar domain). Membuat user + seluruh default yang sama dengan login Google. Response **201** dengan `{ "data": { "token", "is_new_user": true, "user" } }` (`password` tidak pernah dikembalikan).
+
+### `POST /api/auth/login` — publik, rate limit 10/menit/IP
+Request: `{ "email": "dina@example.com", "password": "...", "device_name": "CampusMart Web" }`.
+Jika email terdaftar hanya via Google (`password = null`) → 422 dengan pesan agar masuk lewat Google. Jika cocok → 200 dengan `{ "data": { "token", "is_new_user": false, "user" } }`.
 Error: 422 `id_token` kosong; 401 "Login Google gagal. Coba lagi."; 403 "Gunakan email kampus kamu." (domain ditolak).
 
 ### `POST /api/auth/logout`

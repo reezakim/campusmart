@@ -40,12 +40,13 @@ CampuSmart menghitung **jam bangun** dan **jam berangkat** secara otomatis berda
 
 | Layer | Teknologi |
 |---|---|
-| **Android App** | Kotlin, Jetpack Compose, Material 3, MVVM (`AppContainer`), Room (v3, migrasi non-destruktif), DataStore, Retrofit + OkHttp + `kotlinx.serialization`, WorkManager, Credential Manager (Google ID) |
-| **Maps & Geocoding** | MapLibre Native Android `11.13.5`, OpenFreeMap (`liberty` style), OpenStreetMap data, Photon geocoder |
+| **Android App** | Kotlin, Jetpack Compose, Material 3, MVVM (`AppContainer`), Room (v3, migrasi non-destruktif), DataStore (async non-blocking startup), Retrofit + OkHttp + `kotlinx.serialization`, WorkManager, Email/Password + Google Credential Manager |
+| **Web Platform (`web-rust/`)** | **Laravel Rust `0.3.0`** (Tokio + Axum, Web + BFF), **Inertia.js**, **Vue 3** (Composition API), **TypeScript**, **Tailwind CSS v4**, **MapLibre GL JS**, server-side encrypted sessions (Sanctum token never exposed to browser) |
+| **Maps & Geocoding** | MapLibre Native Android `11.13.5` / MapLibre GL JS `5.1`, OpenFreeMap (`liberty` style), OpenStreetMap data, Photon geocoder (cached & throttled) |
 | **Routing Engine** | Self-hosted **Valhalla `3.5.1`** (Docker privat, ekstrak OSM Jawa Barat / dapat dikonfigurasi) |
-| **Backend API** | Laravel 13 (PHP 8.4), Laravel Sanctum, `firebase/php-jwt` (Google JWKS verifier) |
+| **Backend API** | Laravel 13 (PHP 8.4), Laravel Sanctum (canonical domain owner), `firebase/php-jwt` (Google JWKS verifier) |
 | **Database** | MariaDB 11.4 LTS (produksi/dev), SQLite `:memory:` (PHPUnit) |
-| **Deployment** | Docker Compose (`nginx` + `php-fpm` + `mariadb` + `valhalla` privat) |
+| **Deployment** | Docker Compose terpadu (`nginx` gateway + `php-fpm` + `web-rust` + `mariadb` + `valhalla` privat + opsional `cloudflared`), 1-klik `./scripts/deploy-prod.sh` |
 
 ---
 

@@ -13,6 +13,16 @@ google-services.json
 /backend/storage/*.key
 /backend/.phpunit.result.cache
 
+# web-rust
+/web-rust/target/
+/web-rust/node_modules/
+/web-rust/public/build/
+/web-rust/bootstrap/ssr/
+/web-rust/.env
+/web-rust/storage/*.sqlite
+/web-rust/storage/*.sqlite-*
+/web-rust/storage/logs/*.log
+
 # android
 /android/.gradle/
 /android/build/
@@ -35,4 +45,6 @@ docker/valhalla/custom_files/
 KICKOFF_PROMPT.md
 ANTIGRAVITY_PROMPT.md
 ANTIGRAVITY_ROUTE_NAVIGATION_PROMPT.md
+ANTIGRAVITY_WEB_RUST_PROMPT.md
 docs/V2-UNI-02-ANTIGRAVITY.md
+docs/campusmart-laravel-rust-web-pack*

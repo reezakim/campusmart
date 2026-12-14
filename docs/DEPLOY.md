@@ -89,32 +89,34 @@ curl -i http://localhost:8000/up
 
 **HTTPS produksi:** taruh reverse proxy di depan port 8000 (Caddy, Nginx Proxy Manager, atau Cloudflare Tunnel). Android release **menolak** HTTP biasa.
 
-### 2.1 Deploy Produksi & Migrasi Backup dari Server Dev/Laptop
+### 2.1 Deploy Produksi 1x Klik (`https://campusmart.reezakim.my.id`) & Migrasi Backup
 
-Repository menyediakan overlay `compose.prod.yaml` (image PHP immutable sebagai `www-data`, rotasi log Docker, Nginx hanya bind `127.0.0.1:${APP_PORT:-8000}:80`) dan 3 script operasional di `scripts/`:
-- `scripts/backup.sh [--with-valhalla]` — dump MariaDB (`campusmart-db-*.sql.gz` + `.sha256`, berisi seluruh katalog 4.303 universitas & data user) dan opsional arsip tile Valhalla (`campusmart-valhalla-*.tar.gz` + `.sha256`) agar server produksi tidak perlu mengunduh/membangun ulang tile.
-- `scripts/restore.sh <db.sql.gz> [--valhalla <valhalla.tar.gz>] [--yes]` — verifikasi checksum SHA-256, restore MariaDB, dan opsional pulihkan tile Valhalla ke volume `valhalla-data`.
-- `scripts/deploy-prod.sh [--init-env | --with-valhalla | --without-valhalla | --skip-backup]` — validasi keamanan produksi (`APP_ENV=production`, `APP_DEBUG=false`, `GOOGLE_WEB_CLIENT_ID`, auto-generate `APP_KEY` bila kosong), backup pre-deploy otomatis, build & up stack produksi, `migrate --force`, `config:cache`/`route:cache`/`view:cache`, restart Nginx, dan smoke check (`/up` → 200, `/api/routes/plan` guest → 401).
+Repository menyediakan stack produksi terpadu:
+- `compose.prod.yaml` — PHP immutable (`www-data`), unified Nginx gateway (`docker/nginx/prod.conf`: `/api/*`, `/privacy`, `/delete-account`, `/up` → Laravel PHP; `/` → Laravel Rust) bind ke `127.0.0.1:8000`, rotasi log Docker (`10m x 3`).
+- `compose.web.yaml` — aplikasi Web **Laravel Rust + Vue 3 + Inertia** (`web-rust/Dockerfile` multi-stage, session terenkripsi persisten pada volume `web-rust-sessions`).
+- `compose.valhalla.yaml` — routing engine privat **Valhalla 3.5.1** (ekstrak Jawa Barat).
+- `compose.tunnel.yaml` — opsional **Cloudflare Tunnel** otomatis bila `CLOUDFLARE_TUNNEL_TOKEN` diisi di `.env`.
+- `scripts/backup.sh [--with-valhalla]` — dump MariaDB (`campusmart-db-*.sql.gz` + `.sha256`) dan opsional arsip tile Valhalla (`campusmart-valhalla-*.tar.gz` + `.sha256`).
+- `scripts/restore.sh <db.sql.gz> [--valhalla <valhalla.tar.gz>] [--yes]` — verifikasi SHA-256, restore MariaDB, dan opsional pulihkan tile Valhalla.
+- `scripts/deploy-prod.sh` — **1x klik deploy produksi**: validasi keamanan, auto-generate `APP_KEY` untuk PHP & Rust, sinkron `APP_URL`/`GOOGLE_WEB_CLIENT_ID`, backup pre-deploy otomatis, build & start seluruh stack, `migrate --force`, cache Laravel, restart Nginx, dan smoke check otomatis (`/up` → 200, `/api/routes/plan` guest → 401, `/web-health` → 200, `/login` → 200).
 
-Alur pindah ke server produksi baru:
+Alur setup server produksi baru (1x klik setelah `.env` diisi):
 ```bash
-# 1. Di server laptop (ambil backup DB + tile Valhalla)
-./scripts/backup.sh --with-valhalla
-# Salin file di backups/ ke server produksi lewat scp/rsync (JANGAN commit backups/ atau .env ke Git!)
-
-# 2. Di server produksi (Ubuntu/Debian + Docker Compose)
-git clone <repo-url> campusmart && cd campusmart
+# 1. Clone repo & buat template env
+git clone https://github.com/reezakim/campusmart.git && cd campusmart
 ./scripts/deploy-prod.sh --init-env
-nano .env            # isi DB_PASSWORD, DB_ROOT_PASSWORD, ENABLE_VALHALLA=true
-nano backend/.env    # isi APP_URL=https://<domain>, DB_PASSWORD (sama), GOOGLE_WEB_CLIENT_ID
+nano .env            # isi DB_PASSWORD, DB_ROOT_PASSWORD, opsional CLOUDFLARE_TUNNEL_TOKEN
+nano backend/.env    # pastikan APP_URL=https://campusmart.reezakim.my.id, DB_PASSWORD (sama), opsional GOOGLE_WEB_CLIENT_ID
 
-# 3. Restore backup DB + tile Valhalla dari server laptop
+# 2. (Opsional) Restore backup DB (4.303 universitas) + tile Valhalla dari server laptop
 ./scripts/restore.sh backups/campusmart-db-<STAMP>.sql.gz \
   --valhalla backups/campusmart-valhalla-<STAMP>.tar.gz
 
-# 4. Jalankan deploy produksi + smoke check
-./scripts/deploy-prod.sh --with-valhalla
+# 3. Deploy penuh 1x klik (PHP API + Laravel Rust Web + MariaDB + Valhalla + Cloudflare Tunnel)
+./scripts/deploy-prod.sh
 ```
+
+Di Cloudflare Zero Trust Dashboard → **Public Hostname**: arahkan `campusmart.reezakim.my.id` ke `HTTP` → `127.0.0.1:8000`.
 
 Cron backup harian di server produksi (opsional, 02:00 WIB):
 ```cron
