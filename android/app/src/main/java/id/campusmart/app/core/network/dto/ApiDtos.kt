@@ -48,6 +48,18 @@ data class UserDto(
 data class GoogleLoginRequest(val idToken: String, val deviceName: String? = null)
 
 @Serializable
+data class EmailLoginRequest(val email: String, val password: String, val deviceName: String? = null)
+
+@Serializable
+data class EmailRegisterRequest(
+    val name: String,
+    val email: String,
+    val password: String,
+    val passwordConfirmation: String,
+    val deviceName: String? = null,
+)
+
+@Serializable
 data class GoogleLoginData(val token: String, val isNewUser: Boolean, val user: UserDto)
 
 @Serializable

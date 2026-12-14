@@ -10,6 +10,8 @@ import id.campusmart.app.core.network.dto.CompleteRouteTripRequest
 import id.campusmart.app.core.network.dto.CreateMorningHabitRequest
 import id.campusmart.app.core.network.dto.DataResponse
 import id.campusmart.app.core.network.dto.DeleteAccountRequest
+import id.campusmart.app.core.network.dto.EmailLoginRequest
+import id.campusmart.app.core.network.dto.EmailRegisterRequest
 import id.campusmart.app.core.network.dto.GoogleLoginData
 import id.campusmart.app.core.network.dto.GoogleLoginRequest
 import id.campusmart.app.core.network.dto.MorningHabitDto
@@ -50,6 +52,12 @@ import retrofit2.http.Query
 interface ApiService {
     @POST("api/auth/google")
     suspend fun googleLogin(@Body body: GoogleLoginRequest): Response<DataResponse<GoogleLoginData>>
+
+    @POST("api/auth/login")
+    suspend fun emailLogin(@Body body: EmailLoginRequest): Response<DataResponse<GoogleLoginData>>
+
+    @POST("api/auth/register")
+    suspend fun emailRegister(@Body body: EmailRegisterRequest): Response<DataResponse<GoogleLoginData>>
 
     @POST("api/auth/logout")
     suspend fun logout(): Response<Unit>

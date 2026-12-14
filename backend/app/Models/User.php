@@ -14,13 +14,14 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory;
 
-    protected $fillable = ['google_sub', 'email', 'name', 'nickname', 'avatar_url', 'timezone', 'onboarding_step', 'last_login_at'];
+    protected $fillable = ['google_sub', 'email', 'password', 'name', 'nickname', 'avatar_url', 'timezone', 'onboarding_step', 'last_login_at'];
 
-    protected $hidden = [];
+    protected $hidden = ['password'];
 
     protected function casts(): array
     {
         return [
+            'password' => 'hashed',
             'last_login_at' => 'datetime',
         ];
     }

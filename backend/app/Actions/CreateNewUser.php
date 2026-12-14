@@ -10,12 +10,32 @@ class CreateNewUser
 {
     public function execute(GoogleIdentity $identity): User
     {
-        return DB::transaction(function () use ($identity) {
-            $user = User::create([
-                'google_sub' => $identity->sub,
-                'email' => $identity->email,
-                'name' => $identity->name,
-                'avatar_url' => $identity->picture,
+        return $this->createWithDefaults([
+            'google_sub' => $identity->sub,
+            'email' => strtolower(trim($identity->email)),
+            'name' => $identity->name,
+            'avatar_url' => $identity->picture,
+        ]);
+    }
+
+    public function executeWithPassword(string $name, string $email, string $password): User
+    {
+        return $this->createWithDefaults([
+            'google_sub' => null,
+            'email' => strtolower(trim($email)),
+            'password' => $password,
+            'name' => trim($name),
+            'avatar_url' => null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createWithDefaults(array $attributes): User
+    {
+        return DB::transaction(function () use ($attributes) {
+            $user = User::create($attributes + [
                 'timezone' => 'Asia/Jakarta',
                 'onboarding_step' => 'profile',
                 'last_login_at' => now(),

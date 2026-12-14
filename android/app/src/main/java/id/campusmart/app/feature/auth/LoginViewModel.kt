@@ -24,6 +24,59 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
     private val _state = MutableStateFlow<LoginState>(LoginState.Idle)
     val state: StateFlow<LoginState> = _state.asStateFlow()
 
+    fun signInWithEmail(email: String, password: String) {
+        if (_state.value is LoginState.Loading) return
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            _state.value = LoginState.Error("Masukkan alamat email yang valid.")
+            return
+        }
+        if (password.isBlank()) {
+            _state.value = LoginState.Error("Kata sandi wajib diisi.")
+            return
+        }
+        _state.value = LoginState.Loading
+        viewModelScope.launch {
+            when (val result = authRepository.loginWithEmail(cleanEmail, password, deviceName())) {
+                is ApiResult.Success -> _state.value = LoginState.Success(result.data.onboardingStep)
+                is ApiResult.HttpError -> _state.value = LoginState.Error(result.message)
+                is ApiResult.NetworkError -> _state.value = LoginState.Error("Tidak ada koneksi. Coba lagi.")
+            }
+        }
+    }
+
+    fun registerWithEmail(name: String, email: String, password: String, confirmPassword: String) {
+        if (_state.value is LoginState.Loading) return
+        val cleanName = name.trim()
+        val cleanEmail = email.trim()
+        when {
+            cleanName.length < 2 -> {
+                _state.value = LoginState.Error("Nama lengkap minimal 2 karakter.")
+                return
+            }
+            cleanEmail.isBlank() || !cleanEmail.contains("@") -> {
+                _state.value = LoginState.Error("Masukkan alamat email yang valid.")
+                return
+            }
+            password.length < 8 -> {
+                _state.value = LoginState.Error("Kata sandi minimal 8 karakter.")
+                return
+            }
+            password != confirmPassword -> {
+                _state.value = LoginState.Error("Konfirmasi kata sandi tidak cocok.")
+                return
+            }
+        }
+        _state.value = LoginState.Loading
+        viewModelScope.launch {
+            when (val result = authRepository.registerWithEmail(cleanName, cleanEmail, password, confirmPassword, deviceName())) {
+                is ApiResult.Success -> _state.value = LoginState.Success(result.data.onboardingStep)
+                is ApiResult.HttpError -> _state.value = LoginState.Error(result.message)
+                is ApiResult.NetworkError -> _state.value = LoginState.Error("Tidak ada koneksi. Coba lagi.")
+            }
+        }
+    }
+
     fun signIn(context: Context) {
         if (_state.value is LoginState.Loading) return
         _state.value = LoginState.Loading
@@ -48,13 +101,13 @@ class LoginViewModel(private val authRepository: AuthRepository) : ViewModel() {
             } catch (e: IllegalStateException) {
                 _state.value = LoginState.Error(
                     if (e.message == "missing-client-id") {
-                        "Login Google belum dikonfigurasi. Hubungi pengelola aplikasi."
+                        "Login Google belum dikonfigurasi. Kamu tetap bisa masuk/daftar memakai email."
                     } else {
-                        "Login Google gagal. Coba lagi."
+                        "Login Google gagal. Coba lagi atau gunakan email."
                     },
                 )
             } catch (_: Exception) {
-                _state.value = LoginState.Error("Login Google gagal. Coba lagi.")
+                _state.value = LoginState.Error("Login Google gagal. Coba lagi atau gunakan email.")
             }
         }
     }
