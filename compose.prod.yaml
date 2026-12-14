@@ -20,9 +20,13 @@ services:
         max-file: "3"
 
   web:
-    # Bind ke localhost saja; pasang reverse proxy HTTPS (Nginx/Caddy/Cloudflare Tunnel) di depannya.
+    # Unified Nginx gateway (/api/* -> PHP, / -> Laravel Rust Web BFF)
+    # Bind ke localhost saja; pasang reverse proxy HTTPS / Cloudflare Tunnel di depannya.
     ports: !override
       - "127.0.0.1:${APP_PORT:-8000}:80"
+    volumes: !override
+      - ./docker/nginx/prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./backend/public:/var/www/html/public:ro
     logging:
       driver: json-file
       options:

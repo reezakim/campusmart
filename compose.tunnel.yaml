@@ -1,0 +1,15 @@
+# Optional Cloudflare Tunnel overlay (aktif otomatis di scripts/deploy-prod.sh bila CLOUDFLARE_TUNNEL_TOKEN diisi di .env).
+# Di Cloudflare Zero Trust Dashboard -> Public Hostname:
+#   campusmart.reezakim.my.id -> HTTP -> 127.0.0.1:8000
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    network_mode: host
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

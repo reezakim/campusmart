@@ -1,0 +1,36 @@
+# Laravel Rust Web BFF overlay for CampuSmart.
+# Usage (dev standalone port alongside existing PHP stack):
+#   docker compose -f compose.yaml -f compose.web.yaml up -d --build
+# Usage (full production with unified Nginx gateway + Valhalla):
+#   docker compose -f compose.yaml -f compose.prod.yaml -f compose.web.yaml -f compose.valhalla.yaml up -d --build
+
+services:
+  web-rust:
+    build:
+      context: .
+      dockerfile: web-rust/Dockerfile
+      args:
+        CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-2}
+    env_file:
+      - path: web-rust/.env
+        required: false
+    environment:
+      APP_BASE_PATH: /app
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8080
+      CAMPUSMART_API_BASE_URL: http://web
+    ports:
+      - "127.0.0.1:${WEB_RUST_PORT:-8085}:8080"
+    volumes:
+      - web-rust-sessions:/app/storage/framework/sessions
+    depends_on:
+      - app
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  web-rust-sessions: {}
