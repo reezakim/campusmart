@@ -33,6 +33,7 @@ class AlarmScheduler(
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
     suspend fun rescheduleAll() = withContext(Dispatchers.IO) {
+        sessionStore.ensureLoaded()
         cancelAllInternal()
         if (sessionStore.tokenCache.isNullOrBlank()) return@withContext
 

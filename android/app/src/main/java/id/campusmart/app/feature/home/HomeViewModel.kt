@@ -2,8 +2,8 @@ package id.campusmart.app.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import id.campusmart.app.core.database.dao.CsDao
 import id.campusmart.app.core.database.entity.PlaceEntity
-import id.campusmart.app.core.database.entity.SettingsEntity
 import id.campusmart.app.core.database.entity.UserEntity
 import id.campusmart.app.core.network.ApiResult
 import id.campusmart.app.core.network.dto.WakeupFeedbackDto
@@ -26,13 +26,19 @@ import id.campusmart.app.domain.model.ClassSession
 import id.campusmart.app.domain.model.CommuteOption
 import id.campusmart.app.domain.model.DayPlan
 import id.campusmart.app.domain.model.Estimate
-import id.campusmart.app.domain.model.Mode
 import id.campusmart.app.domain.model.RoutineActivity
 import id.campusmart.app.domain.model.Settings
 import id.campusmart.app.domain.model.Trial
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,6 +65,34 @@ data class HomeUiState(
     val message: String? = null,
 )
 
+private data class HomeCoreInputs(
+    val classes: List<ClassSession>,
+    val activities: List<RoutineActivity>,
+    val trials: List<Trial>,
+    val commutes: List<CommuteOption>,
+    val settings: Settings,
+)
+
+private data class HomeAuxInputs(
+    val places: List<PlaceEntity>,
+    val routeEstimates: List<CachedRouteEstimate>,
+    val skipDates: Set<LocalDate>,
+    val user: UserEntity?,
+)
+
+private data class ComputedHomeSnapshot(
+    val userName: String,
+    val todayPlan: DayPlan?,
+    val nextPlan: DayPlan?,
+    val insights: List<Insight>,
+    val activityEstimates: List<ActivityEstimateRow>,
+    val commuteEstimate: Estimate,
+    val skipTomorrow: Boolean,
+    val skipDates: Set<LocalDate>,
+    val userTimezone: String,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val bootstrapRepository: BootstrapRepository,
     private val scheduleRepository: ScheduleRepository,
@@ -66,53 +100,53 @@ class HomeViewModel(
     private val commuteRepository: CommuteRepository,
     private val settingsRepository: SettingsRepository,
     private val habitRepository: HabitRepository,
-    private val userFlow: kotlinx.coroutines.flow.Flow<UserEntity?>,
-    private val dao: id.campusmart.app.core.database.dao.CsDao,
+    private val userFlow: Flow<UserEntity?>,
+    private val dao: CsDao,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    private var classes: List<ClassSession> = emptyList()
-    private var activities: List<RoutineActivity> = emptyList()
-    private var trials: List<Trial> = emptyList()
-    private var commutes: List<CommuteOption> = emptyList()
-    private var places: List<PlaceEntity> = emptyList()
-    private var routeEstimates: List<CachedRouteEstimate> = emptyList()
-    private var settings: Settings = Settings(10, 0, 5)
-    private var skipDates: Set<LocalDate> = emptySet()
-    private var user: UserEntity? = null
-    private var loaded = 0
+    @Volatile
+    private var latestSkipDates: Set<LocalDate> = emptySet()
+
+    @Volatile
+    private var latestTimezone: String = "Asia/Jakarta"
 
     init {
+        val coreFlow = combine(
+            scheduleRepository.observeClasses(),
+            routineRepository.observeActivities(),
+            routineRepository.observeTrials(),
+            commuteRepository.observeCommute(),
+            settingsRepository.observeSettings(),
+            ::HomeCoreInputs,
+        )
+        val auxFlow = combine(
+            dao.observePlaces(),
+            dao.observeRouteEstimates().map { list -> list.map { it.toDomain() } },
+            settingsRepository.observeSkipDates(),
+            userFlow,
+            ::HomeAuxInputs,
+        )
+
         viewModelScope.launch {
-            scheduleRepository.observeClasses().collect { classes = it; recompute() }
-        }
-        viewModelScope.launch {
-            routineRepository.observeActivities().collect { activities = it; recompute() }
-        }
-        viewModelScope.launch {
-            routineRepository.observeTrials().collect { trials = it; recompute() }
-        }
-        viewModelScope.launch {
-            commuteRepository.observeCommute().collect { commutes = it; recompute() }
-        }
-        viewModelScope.launch {
-            dao.observePlaces().collect { places = it; recompute() }
-        }
-        viewModelScope.launch {
-            dao.observeRouteEstimates().collect { list ->
-                routeEstimates = list.map { it.toDomain() }
-                recompute()
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.observeSettings().collect { settings = it; recompute() }
-        }
-        viewModelScope.launch {
-            settingsRepository.observeSkipDates().collect { skipDates = it; recompute() }
-        }
-        viewModelScope.launch {
-            userFlow.collect { user = it; loaded++; recompute() }
+            combine(coreFlow, auxFlow) { core, aux -> core to aux }
+                .mapLatest { (core, aux) -> computeSnapshot(core, aux) }
+                .flowOn(Dispatchers.Default)
+                .collect { snap ->
+                    latestSkipDates = snap.skipDates
+                    latestTimezone = snap.userTimezone
+                    _state.value = _state.value.copy(
+                        isLoading = false,
+                        userName = snap.userName,
+                        todayPlan = snap.todayPlan,
+                        nextPlan = snap.nextPlan,
+                        insights = snap.insights,
+                        activityEstimates = snap.activityEstimates,
+                        commuteEstimate = snap.commuteEstimate,
+                        skipTomorrow = snap.skipTomorrow,
+                    )
+                }
         }
         viewModelScope.launch { refresh() }
     }
@@ -147,7 +181,7 @@ class HomeViewModel(
         if (_state.value.skipTomorrowBusy) return@launch
         val userZone = zone()
         val tomorrow = WakeupFeedbackFormatter.tomorrowInZone(userZone)
-        val shouldSkip = tomorrow !in skipDates
+        val shouldSkip = tomorrow !in latestSkipDates
         _state.value = _state.value.copy(skipTomorrowBusy = true)
         when (val result = settingsRepository.setSkipDate(tomorrow, shouldSkip)) {
             is ApiResult.Success -> _state.value = _state.value.copy(
@@ -186,29 +220,31 @@ class HomeViewModel(
         _state.value = _state.value.copy(message = null)
     }
 
-    private fun zone(): ZoneId = runCatching { ZoneId.of(user?.timezone ?: "Asia/Jakarta") }
+    private fun zone(): ZoneId = runCatching { ZoneId.of(latestTimezone) }
         .getOrDefault(ZoneId.of("Asia/Jakarta"))
 
-    private fun recompute() {
-        val zone = zone()
+    private fun computeSnapshot(core: HomeCoreInputs, aux: HomeAuxInputs): ComputedHomeSnapshot {
+        val tz = aux.user?.timezone ?: "Asia/Jakarta"
+        val zone = runCatching { ZoneId.of(tz) }.getOrDefault(ZoneId.of("Asia/Jakarta"))
         val now = LocalDateTime.now(zone)
-        val estimateRows = activities.map { activity ->
-            val activityTrials = trials.filter {
+
+        val estimateRows = core.activities.map { activity ->
+            val activityTrials = core.trials.filter {
                 it.subjectType == "activity" && it.subjectKey == activity.key
             }
             ActivityEstimateRow(activity, Estimator.estimate(activity.mode, activity.manualMinutes, activityTrials))
         }
-        val primary = commutes.firstOrNull { it.isPrimary }
-        val commuteTrials = trials.filter {
+        val primary = core.commutes.firstOrNull { it.isPrimary }
+        val commuteTrials = core.trials.filter {
             it.subjectType == "commute" && it.subjectKey == (primary?.transport ?: "motorcycle")
         }
-        val homePlace = places.firstOrNull { it.kind == "home" }
-        val campusPlace = places.firstOrNull { it.kind == "campus" }
+        val homePlace = aux.places.firstOrNull { it.kind == "home" }
+        val campusPlace = aux.places.firstOrNull { it.kind == "campus" }
         val homeCoords = if (homePlace?.lat != null && homePlace.lng != null) homePlace.lat to homePlace.lng else null
         val campusCoords = if (campusPlace?.lat != null && campusPlace.lng != null) campusPlace.lat to campusPlace.lng else null
         val expectedRouteMode = primary?.transport?.let(RouteCommuteResolver::toRouteMode)
         val matchingRoute = expectedRouteMode?.let { mode ->
-            routeEstimates.firstOrNull { it.transportMode == mode }
+            aux.routeEstimates.firstOrNull { it.transportMode == mode }
         }
         val commuteEstimate = RouteCommuteResolver.resolve(
             primaryOption = primary,
@@ -218,13 +254,19 @@ class HomeViewModel(
             campusCoords = campusCoords,
             nowMs = System.currentTimeMillis(),
         )
-        val calculator = PlanCalculator(classes, estimateRows.map { it.activity to it.estimate }, commuteEstimate, settings, skipDates)
+        val calculator = PlanCalculator(
+            core.classes,
+            estimateRows.map { it.activity to it.estimate },
+            commuteEstimate,
+            core.settings,
+            aux.skipDates,
+        )
         val today = calculator.planFor(now.toLocalDate())
         val upcoming = calculator.nextPlans(now, 8)
 
         val insights = InsightEngine.generate(
             InsightInput(
-                classes = classes,
+                classes = core.classes,
                 plans = upcoming,
                 activities = estimateRows.map { it.activity to it.estimate },
                 commute = primary?.let { it to commuteEstimate },
@@ -235,15 +277,16 @@ class HomeViewModel(
             ),
         )
 
-        _state.value = _state.value.copy(
-            isLoading = loaded == 0,
-            userName = user?.nickname?.takeIf { it.isNotBlank() } ?: user?.name ?: "kamu",
+        return ComputedHomeSnapshot(
+            userName = aux.user?.nickname?.takeIf { it.isNotBlank() } ?: aux.user?.name ?: "kamu",
             todayPlan = today,
             nextPlan = upcoming.firstOrNull(),
             insights = insights,
             activityEstimates = estimateRows,
             commuteEstimate = commuteEstimate,
-            skipTomorrow = now.toLocalDate().plusDays(1) in skipDates,
+            skipTomorrow = now.toLocalDate().plusDays(1) in aux.skipDates,
+            skipDates = aux.skipDates,
+            userTimezone = tz,
         )
     }
 }

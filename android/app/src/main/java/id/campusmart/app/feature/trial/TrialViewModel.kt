@@ -15,11 +15,22 @@ import id.campusmart.app.domain.model.EstimateSource
 import id.campusmart.app.domain.model.Mode
 import id.campusmart.app.domain.model.RoutineActivity
 import id.campusmart.app.domain.model.Trial
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+internal object TrialElapsedTicker {
+    fun elapsedSeconds(startedAtMs: Long, nowMs: Long): Long =
+        ((nowMs - startedAtMs) / 1000L).coerceAtLeast(0L)
+}
 
 data class TrialSubject(val key: String, val label: String)
 
@@ -40,6 +51,7 @@ data class TrialUiState(
     val total: Int get() = subjects.size
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TrialViewModel(
     private val trialRepository: TrialRepository,
     private val routineRepository: RoutineRepository,
@@ -80,12 +92,26 @@ class TrialViewModel(
             _state.value = _state.value.copy(loading = false)
             computeSubjects()
         }
+        // Conditional ticker: zero wakeups when stopwatch is idle (startedAt == null).
         viewModelScope.launch {
-            while (true) {
-                delay(1000)
-                val started = _state.value.startedAt ?: continue
-                _state.value = _state.value.copy(elapsedSeconds = (System.currentTimeMillis() - started) / 1000)
-            }
+            _state
+                .map { it.startedAt }
+                .distinctUntilChanged()
+                .flatMapLatest { started ->
+                    if (started == null) {
+                        emptyFlow()
+                    } else {
+                        flow {
+                            while (true) {
+                                emit(TrialElapsedTicker.elapsedSeconds(started, System.currentTimeMillis()))
+                                delay(1000)
+                            }
+                        }
+                    }
+                }
+                .collect { elapsed ->
+                    _state.value = _state.value.copy(elapsedSeconds = elapsed)
+                }
         }
     }
 

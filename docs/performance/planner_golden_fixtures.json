@@ -1,0 +1,96 @@
+{
+  "description": "Shared cross-platform golden fixtures for PlanCalculator & Estimator parity between Android (Kotlin) and Web (Laravel Rust).",
+  "cases": [
+    {
+      "name": "normal_monday_manual",
+      "date": "2026-12-14",
+      "classes": [
+        { "id": 1, "course_name": "Struktur Data", "day_of_week": 1, "start_time": "07:00", "end_time": "09:30" },
+        { "id": 2, "course_name": "Basis Data", "day_of_week": 1, "start_time": "10:00", "end_time": "12:00" }
+      ],
+      "activities": [
+        { "key": "shower", "label": "Mandi", "mode": "manual", "manual_minutes": 20, "enabled": true },
+        { "key": "breakfast", "label": "Sarapan", "mode": "manual", "manual_minutes": 15, "enabled": true },
+        { "key": "dress", "label": "Bersiap", "mode": "manual", "manual_minutes": 10, "enabled": true },
+        { "key": "disabled_act", "label": "Olahraga", "mode": "manual", "manual_minutes": 30, "enabled": false }
+      ],
+      "commute": { "transport": "motorcycle", "mode": "manual", "manual_minutes": 25 },
+      "trials": [],
+      "settings": { "arrive_early": 10, "traffic_buffer": 5, "wake_grace": 5 },
+      "skip_dates": [],
+      "expected": {
+        "has_plan": true,
+        "first_class_name": "Struktur Data",
+        "prep_minutes": 45,
+        "commute_minutes": 25,
+        "arrive_at": "2026-12-14T06:50",
+        "depart_at": "2026-12-14T06:20",
+        "prep_start_at": "2026-12-14T05:35",
+        "wake_at": "2026-12-14T05:30",
+        "too_early": false
+      }
+    },
+    {
+      "name": "skipped_date_returns_no_plan",
+      "date": "2026-12-14",
+      "classes": [
+        { "id": 1, "course_name": "Struktur Data", "day_of_week": 1, "start_time": "07:00", "end_time": "09:30" }
+      ],
+      "activities": [
+        { "key": "shower", "label": "Mandi", "mode": "manual", "manual_minutes": 20, "enabled": true }
+      ],
+      "commute": { "transport": "motorcycle", "mode": "manual", "manual_minutes": 25 },
+      "trials": [],
+      "settings": { "arrive_early": 10, "traffic_buffer": 0, "wake_grace": 5 },
+      "skip_dates": ["2026-12-14"],
+      "expected": { "has_plan": false }
+    },
+    {
+      "name": "no_class_sunday",
+      "date": "2026-12-20",
+      "classes": [
+        { "id": 1, "course_name": "Struktur Data", "day_of_week": 1, "start_time": "07:00", "end_time": "09:30" }
+      ],
+      "activities": [
+        { "key": "shower", "label": "Mandi", "mode": "manual", "manual_minutes": 20, "enabled": true }
+      ],
+      "commute": { "transport": "motorcycle", "mode": "manual", "manual_minutes": 25 },
+      "trials": [],
+      "settings": { "arrive_early": 10, "traffic_buffer": 0, "wake_grace": 5 },
+      "skip_dates": [],
+      "expected": { "has_plan": false }
+    },
+    {
+      "name": "trial_median_last_five_rounded_up_and_too_early",
+      "date": "2026-12-15",
+      "classes": [
+        { "id": 1, "course_name": "Praktikum Pagi", "day_of_week": 2, "start_time": "05:30", "end_time": "07:30" }
+      ],
+      "activities": [
+        { "key": "shower", "label": "Mandi", "mode": "trial", "manual_minutes": 15, "enabled": true }
+      ],
+      "commute": { "transport": "motorcycle", "mode": "manual", "manual_minutes": 60 },
+      "trials": [
+        { "subject_type": "activity", "subject_key": "shower", "duration_seconds": 1200, "kept": true, "started_at": "2026-12-01T00:00:00Z" },
+        { "subject_type": "activity", "subject_key": "shower", "duration_seconds": 1500, "kept": true, "started_at": "2026-12-02T00:00:00Z" },
+        { "subject_type": "activity", "subject_key": "shower", "duration_seconds": 1800, "kept": true, "started_at": "2026-12-03T00:00:00Z" },
+        { "subject_type": "activity", "subject_key": "shower", "duration_seconds": 1530, "kept": true, "started_at": "2026-12-04T00:00:00Z" },
+        { "subject_type": "activity", "subject_key": "shower", "duration_seconds": 1620, "kept": true, "started_at": "2026-12-05T00:00:00Z" },
+        { "subject_type": "activity", "subject_key": "shower", "duration_seconds": 3600, "kept": false, "started_at": "2026-12-06T00:00:00Z" }
+      ],
+      "settings": { "arrive_early": 15, "traffic_buffer": 10, "wake_grace": 10 },
+      "skip_dates": [],
+      "expected": {
+        "has_plan": true,
+        "first_class_name": "Praktikum Pagi",
+        "prep_minutes": 26,
+        "commute_minutes": 60,
+        "arrive_at": "2026-12-15T05:15",
+        "depart_at": "2026-12-15T04:05",
+        "prep_start_at": "2026-12-15T03:39",
+        "wake_at": "2026-12-15T03:29",
+        "too_early": true
+      }
+    }
+  ]
+}

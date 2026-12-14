@@ -205,12 +205,16 @@ fun HomeScreen(
                 }
 
                 if (state.activityEstimates.isNotEmpty() || state.commuteEstimate != null) {
-                    item {
+                    item(key = "accuracy_chips", contentType = "chips") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             state.commuteEstimate?.let { est ->
-                                item { CsAccuracyChip(est) }
+                                item(key = "commute_estimate", contentType = "chip") { CsAccuracyChip(est) }
                             }
-                            items(state.activityEstimates) { row ->
+                            items(
+                                items = state.activityEstimates,
+                                key = { row -> row.activity.key },
+                                contentType = { "chip" },
+                            ) { row ->
                                 CsAccuracyChip(row.estimate)
                             }
                         }
@@ -284,7 +288,11 @@ fun HomeScreen(
                     }
                 }
 
-                items(state.insights) { insight ->
+                items(
+                    items = state.insights,
+                    key = { insight -> "${insight.priority}:${insight.text.hashCode()}" },
+                    contentType = { "insight" },
+                ) { insight ->
                     CsInsightCard(insight.text)
                 }
 

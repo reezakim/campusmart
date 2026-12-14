@@ -4,15 +4,31 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import id.campusmart.app.core.TimeFormatMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private val Context.sessionDataStore by preferencesDataStore(name = "campusmart_session")
 
+/**
+ * Non-blocking session store backed by Preferences DataStore.
+ * Does NOT call runBlocking in constructor; callers gate startup via [ready] / [ensureLoaded].
+ */
 class SessionStore(context: Context) {
     private val dataStore = context.applicationContext.sessionDataStore
+    private val loadMutex = Mutex()
+
+    private val _ready = MutableStateFlow(false)
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
     @Volatile
     var tokenCache: String? = null
@@ -23,25 +39,51 @@ class SessionStore(context: Context) {
         private set
 
     @Volatile
-    var timeFormatCache: id.campusmart.app.core.TimeFormatMode = id.campusmart.app.core.TimeFormatMode.SYSTEM
+    var timeFormatCache: TimeFormatMode = TimeFormatMode.SYSTEM
         private set
 
-    val token: Flow<String?> = dataStore.data.map { it[KEY_TOKEN] }
-    val onboardingStep: Flow<String> = dataStore.data.map { it[KEY_ONBOARDING] ?: "profile" }
-    val name: Flow<String?> = dataStore.data.map { it[KEY_NAME] }
-    val timeFormat: Flow<id.campusmart.app.core.TimeFormatMode> = dataStore.data.map {
-        id.campusmart.app.core.TimeFormatMode.fromStorage(it[KEY_TIME_FORMAT])
-    }
+    val token: Flow<String?> = dataStore.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map { it[KEY_TOKEN] }
 
-    init {
-        runBlocking { load() }
+    val onboardingStep: Flow<String> = dataStore.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map { it[KEY_ONBOARDING] ?: "profile" }
+
+    val name: Flow<String?> = dataStore.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map { it[KEY_NAME] }
+
+    val timeFormat: Flow<TimeFormatMode> = dataStore.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map { TimeFormatMode.fromStorage(it[KEY_TIME_FORMAT]) }
+
+    /**
+     * Loads initial session snapshot off the main thread once. Safe to call concurrently.
+     * Falls back cleanly to logged-out defaults if DataStore fails to read.
+     */
+    suspend fun ensureLoaded() {
+        if (_ready.value) return
+        loadMutex.withLock {
+            if (_ready.value) return
+            withContext(Dispatchers.IO) {
+                runCatching { load() }.onFailure {
+                    tokenCache = null
+                    onboardingStepCache = "profile"
+                    timeFormatCache = TimeFormatMode.SYSTEM
+                }
+                _ready.value = true
+            }
+        }
     }
 
     suspend fun load() {
-        val prefs = dataStore.data.first()
+        val prefs = dataStore.data
+            .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+            .first()
         tokenCache = prefs[KEY_TOKEN]
         onboardingStepCache = prefs[KEY_ONBOARDING] ?: "profile"
-        timeFormatCache = id.campusmart.app.core.TimeFormatMode.fromStorage(prefs[KEY_TIME_FORMAT])
+        timeFormatCache = TimeFormatMode.fromStorage(prefs[KEY_TIME_FORMAT])
     }
 
     suspend fun saveSession(token: String, userId: Long, name: String, onboardingStep: String) {
@@ -53,6 +95,7 @@ class SessionStore(context: Context) {
         }
         tokenCache = token
         onboardingStepCache = onboardingStep
+        _ready.value = true
     }
 
     suspend fun updateOnboardingStep(step: String) {
@@ -60,7 +103,7 @@ class SessionStore(context: Context) {
         onboardingStepCache = step
     }
 
-    suspend fun updateTimeFormat(mode: id.campusmart.app.core.TimeFormatMode) {
+    suspend fun updateTimeFormat(mode: TimeFormatMode) {
         dataStore.edit { it[KEY_TIME_FORMAT] = mode.storageValue }
         timeFormatCache = mode
     }
@@ -73,6 +116,13 @@ class SessionStore(context: Context) {
         }
         tokenCache = null
         onboardingStepCache = "profile"
+        _ready.value = true
+    }
+
+    fun resolveStartDestination(): String = when {
+        tokenCache.isNullOrBlank() -> "login"
+        onboardingStepCache != "done" -> "onboarding/$onboardingStepCache"
+        else -> "home"
     }
 
     private companion object {

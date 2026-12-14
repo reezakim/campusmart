@@ -421,15 +421,22 @@ private fun RouteMapCanvas(
     }
 
     DisposableEffect(lifecycleOwner, mapView) {
+        var destroyed = false
         val observer = LifecycleEventObserver { _, event ->
             val mv = mapView ?: return@LifecycleEventObserver
+            if (destroyed) return@LifecycleEventObserver
             runCatching {
                 when (event) {
                     Lifecycle.Event.ON_START -> mv.onStart()
                     Lifecycle.Event.ON_RESUME -> mv.onResume()
                     Lifecycle.Event.ON_PAUSE -> mv.onPause()
                     Lifecycle.Event.ON_STOP -> mv.onStop()
-                    Lifecycle.Event.ON_DESTROY -> mv.onDestroy()
+                    Lifecycle.Event.ON_DESTROY -> {
+                        destroyed = true
+                        styleRef = null
+                        mapRef = null
+                        mv.onDestroy()
+                    }
                     else -> Unit
                 }
             }
@@ -437,10 +444,15 @@ private fun RouteMapCanvas(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            runCatching {
-                mapView?.onPause()
-                mapView?.onStop()
-                mapView?.onDestroy()
+            styleRef = null
+            mapRef = null
+            if (!destroyed) {
+                destroyed = true
+                runCatching {
+                    mapView?.onPause()
+                    mapView?.onStop()
+                    mapView?.onDestroy()
+                }
             }
         }
     }
