@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+:root {
+  --cs-malam: #0F1C2E;
+  --cs-malam2: #162942;
+  --cs-subuh: #1E3A5F;
+  --cs-pagi: #F4B942;
+  --cs-terang: #FCE7B2;
+  --cs-kertas: #F6F5F0;
+  --cs-garis: #E3E0D6;
+  --cs-tinta: #172033;
+  --cs-tinta2: #526075;
+  --cs-tepat: #15803D;
+  --cs-tepat-bg: #DCFCE7;
+  --cs-uji: #B45309;
+  --cs-uji-bg: #FEF3C7;
+  --cs-telat: #B91C1C;
+  --cs-telat-bg: #FEE2E2;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: var(--cs-kertas);
+  color: var(--cs-tinta);
+}
