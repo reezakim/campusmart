@@ -1,0 +1,40 @@
+# Production override untuk CampuSmart.
+# Dipakai otomatis oleh scripts/deploy-prod.sh:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Dengan Valhalla di host yang sama:
+#   docker compose -f compose.yaml -f compose.prod.yaml -f compose.valhalla.yaml up -d --build
+
+services:
+  app:
+    # Di produksi pakai image immutable hasil build (tanpa bind-mount ./backend dan pakai user www-data dari Dockerfile).
+    user: "www-data:www-data"
+    volumes: !override
+      - app-storage:/var/www/html/storage
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    # Bind ke localhost saja; pasang reverse proxy HTTPS (Nginx/Caddy/Cloudflare Tunnel) di depannya.
+    ports: !override
+      - "127.0.0.1:${APP_PORT:-8000}:80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  app-storage: {}

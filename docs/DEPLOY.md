@@ -89,6 +89,38 @@ curl -i http://localhost:8000/up
 
 **HTTPS produksi:** taruh reverse proxy di depan port 8000 (Caddy, Nginx Proxy Manager, atau Cloudflare Tunnel). Android release **menolak** HTTP biasa.
 
+### 2.1 Deploy Produksi & Migrasi Backup dari Server Dev/Laptop
+
+Repository menyediakan overlay `compose.prod.yaml` (image PHP immutable sebagai `www-data`, rotasi log Docker, Nginx hanya bind `127.0.0.1:${APP_PORT:-8000}:80`) dan 3 script operasional di `scripts/`:
+- `scripts/backup.sh [--with-valhalla]` — dump MariaDB (`campusmart-db-*.sql.gz` + `.sha256`, berisi seluruh katalog 4.303 universitas & data user) dan opsional arsip tile Valhalla (`campusmart-valhalla-*.tar.gz` + `.sha256`) agar server produksi tidak perlu mengunduh/membangun ulang tile.
+- `scripts/restore.sh <db.sql.gz> [--valhalla <valhalla.tar.gz>] [--yes]` — verifikasi checksum SHA-256, restore MariaDB, dan opsional pulihkan tile Valhalla ke volume `valhalla-data`.
+- `scripts/deploy-prod.sh [--init-env | --with-valhalla | --without-valhalla | --skip-backup]` — validasi keamanan produksi (`APP_ENV=production`, `APP_DEBUG=false`, `GOOGLE_WEB_CLIENT_ID`, auto-generate `APP_KEY` bila kosong), backup pre-deploy otomatis, build & up stack produksi, `migrate --force`, `config:cache`/`route:cache`/`view:cache`, restart Nginx, dan smoke check (`/up` → 200, `/api/routes/plan` guest → 401).
+
+Alur pindah ke server produksi baru:
+```bash
+# 1. Di server laptop (ambil backup DB + tile Valhalla)
+./scripts/backup.sh --with-valhalla
+# Salin file di backups/ ke server produksi lewat scp/rsync (JANGAN commit backups/ atau .env ke Git!)
+
+# 2. Di server produksi (Ubuntu/Debian + Docker Compose)
+git clone <repo-url> campusmart && cd campusmart
+./scripts/deploy-prod.sh --init-env
+nano .env            # isi DB_PASSWORD, DB_ROOT_PASSWORD, ENABLE_VALHALLA=true
+nano backend/.env    # isi APP_URL=https://<domain>, DB_PASSWORD (sama), GOOGLE_WEB_CLIENT_ID
+
+# 3. Restore backup DB + tile Valhalla dari server laptop
+./scripts/restore.sh backups/campusmart-db-<STAMP>.sql.gz \
+  --valhalla backups/campusmart-valhalla-<STAMP>.tar.gz
+
+# 4. Jalankan deploy produksi + smoke check
+./scripts/deploy-prod.sh --with-valhalla
+```
+
+Cron backup harian di server produksi (opsional, 02:00 WIB):
+```cron
+0 2 * * * cd /path/to/campusmart && ./scripts/backup.sh >> /var/log/campusmart-backup.log 2>&1
+```
+
 ## 3. Laragon (Windows)
 
 1. Laragon Full. Menu → PHP → pilih versi 8.4 (unduh via Laragon jika belum ada). Pastikan ekstensi `intl`, `zip`, `pdo_mysql` aktif.
