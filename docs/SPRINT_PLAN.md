@@ -1,4 +1,4 @@
-# SPRINT PLAN — CampuSmart v1
+# SPRINT PLAN — CampuSmart (v1 & v2)
 
 Cara pakai: kerjakan **satu task per sesi**, berurutan. Setiap task punya **File**, **Langkah**, **AC** (acceptance criteria) dan **Cek** (perintah verifikasi). Commit: `<type>(<scope>): <ID> <ringkasan>`.
 
@@ -15,6 +15,8 @@ Prefix: **B** = backend (Laravel), **A** = Android, **D** = DevOps.
 | S6 | Alarm | Alarm bunyi saat app ditutup & setelah restart |
 | S7 | Insight, pengaturan, hapus akun | Beranda lengkap |
 | S8 | Rilis | APK release bertanda tangan + backend di Docker/Laragon |
+| V2 | Katalog Universitas, Peta Gratis & Habit Tracker | Autocomplete 4.303 PT, pin peta MapLibre/Photon, Material 3 TimePicker, Habit Tracker |
+| V2 Route | Rute, Navigasi Visual & ETA Pribadi | Valhalla privat (`motor_scooter`), polyline6 MapLibre, turn-by-turn nav, ETA alarm |
 
 ---
 

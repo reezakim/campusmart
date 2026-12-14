@@ -1,4 +1,4 @@
-# PRD — CampuSmart v1
+# PRD — CampuSmart
 
 ## 1. Masalah
 

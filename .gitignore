@@ -24,8 +24,15 @@ google-services.json
 .idea/
 .DS_Store
 *.log
+*.zip
 backups/
 backend/database/seeders/data/*.xlsx
 *.osm.pbf
 valhalla_tiles/
 docker/valhalla/custom_files/
+
+# local agent prompts (do not upload to GitHub)
+KICKOFF_PROMPT.md
+ANTIGRAVITY_PROMPT.md
+ANTIGRAVITY_ROUTE_NAVIGATION_PROMPT.md
+docs/V2-UNI-02-ANTIGRAVITY.md

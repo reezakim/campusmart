@@ -2,10 +2,9 @@
 
 Centang task setelah AC terbukti. Tulis 1 baris catatan di bawahnya.
 
-## Blocker
+## Catatan Pengujian Perangkat
 
-- Login Google end-to-end belum bisa diuji: `GOOGLE_WEB_CLIENT_ID` masih kosong dan belum ada Android Client (SHA-1) di Google Cloud. Backend diuji dengan `GoogleTokenVerifier` mock.
-- Uji di HP fisik belum dilakukan (mesin build tidak punya emulator/HP). Semua verifikasi Android di bawah adalah build, unit test, dan lint.
+- Uji checklist rilis akhir (`A8-02`) di ≥2 perangkat Android fisik (termasuk Android 14+) tetap perlu dijalankan sebelum distribusi luas. Semua verifikasi otomatis backend, Android unit test/build/lint, dan Valhalla live routing sudah lulus.
 
 ## Task
 

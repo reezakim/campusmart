@@ -1,4 +1,4 @@
-# API — CampuSmart v1
+# API — CampuSmart (v1 & v2)
 
 Base: `/api`. Semua request & response JSON (`Accept: application/json`). Auth: `Authorization: Bearer <sanctum_token>` kecuali disebut **publik**.
 
