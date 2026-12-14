@@ -204,10 +204,14 @@ if [[ "$HTTP_UP" != "200" || "$HTTP_AUTH" != "401" ]]; then
 fi
 
 if [[ "$WITH_WEB" == "true" ]]; then
-  HTTP_WEB_HEALTH="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${APP_PORT}/web-health" || echo "000")"
-  HTTP_LOGIN="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${APP_PORT}/login" || echo "000")"
+  APP_HOST="$(printf '%s' "${APP_URL_VAL:-https://campusmart.reezakim.my.id}" | sed -E 's|^https?://([^/:]+).*|\1|')"
+  APP_PROTO="$(printf '%s' "${APP_URL_VAL:-https://campusmart.reezakim.my.id}" | sed -E 's|^(https?)://.*|\1|')"
+  [[ "$APP_PROTO" == "http" || "$APP_PROTO" == "https" ]] || APP_PROTO="https"
+
+  HTTP_WEB_HEALTH="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: ${APP_HOST}" "http://127.0.0.1:${APP_PORT}/web-health" || echo "000")"
+  HTTP_LOGIN="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: ${APP_HOST}" -H "X-Forwarded-Proto: ${APP_PROTO}" "http://127.0.0.1:${APP_PORT}/login" || echo "000")"
   echo "  - Rust Web /web-health      -> HTTP $HTTP_WEB_HEALTH"
-  echo "  - Rust Web /login           -> HTTP $HTTP_LOGIN"
+  echo "  - Rust Web /login (${APP_HOST}) -> HTTP $HTTP_LOGIN"
   if [[ "$HTTP_WEB_HEALTH" != "200" || "$HTTP_LOGIN" != "200" ]]; then
     echo "ERROR: Smoke check Web Laravel Rust gagal!" >&2
     exit 1
